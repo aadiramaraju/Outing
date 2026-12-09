@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { apiRequest, pauseTripOnPageClose } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -77,6 +77,31 @@ export default function DriverDashboard() {
   }, []);
 
   useEffect(() => () => stopBrowserWatcher(), [stopBrowserWatcher]);
+
+  // Keep the phone screen on while live location is on: browsers pause GPS once the screen locks.
+  useEffect(() => {
+    if (!sharingTrip || !("wakeLock" in navigator)) return undefined;
+    let lock = null;
+    let stopped = false;
+    const acquire = async () => {
+      if (stopped || document.visibilityState !== "visible" || lock) return;
+      try {
+        lock = await navigator.wakeLock.request("screen");
+        lock.addEventListener("release", () => { lock = null; });
+      } catch {
+        // Not allowed right now (for example low battery mode); sharing still works while the screen is on.
+      }
+    };
+    // The browser drops the lock when the page is hidden; take it again when the driver comes back.
+    const onVisible = () => { if (document.visibilityState === "visible") acquire(); };
+    acquire();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      lock?.release().catch(() => {});
+    };
+  }, [sharingTrip]);
 
   // Closing or leaving the page stops live sharing; signing in again restarts it.
   useEffect(() => {
