@@ -333,3 +333,7 @@ a{color:inherit;text-decoration:none}
 .driver-wrap .pickup-segment{background:#f7f3ee;border-color:#ece3d8}
 .driver-wrap .no-passengers{margin:0;color:#8a6a48}
 @media(max-width:600px) and (min-height:680px){.driver-wrap .passenger-section{padding:14px}.driver-wrap .pickup-row{padding:12px}}
+/* driver pickups: location in the same size and colour as the passenger name */
+.driver-wrap .pickup-person span{color:#22343f;font-size:12px}
+@media(max-width:600px){.driver-wrap .pickup-person span{font-size:11.5px}}
+@media(max-width:600px) and (min-height:680px){.driver-wrap .pickup-person span{font-size:14px}}
