@@ -90,3 +90,8 @@
   .map-page-wrap .back-link.back-button,.back-link.back-button{padding:7px 13px;font-size:13px}
   .back-link.back-button span{font-size:15px}
 }
+/* admin map: car with location off, shown grey at its last known position */
+.map-car-icon.map-car-off{overflow:visible}
+.map-car-icon.map-car-off span{background:#9aa5b1;filter:grayscale(1);opacity:.85;box-shadow:0 1px 5px rgba(29,41,57,.25)}
+.map-car-icon.map-car-off em{position:absolute;top:40px;left:50%;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.95);color:#5b6672;font-size:10px;font-style:normal;font-weight:700;white-space:nowrap;transform:translateX(-50%);box-shadow:0 1px 4px rgba(29,41,57,.18)}
+.popup-status-off{color:#7b8691!important}

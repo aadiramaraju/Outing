@@ -11,6 +11,18 @@ const DEFAULT_CENTER = [12.9716, 77.5946];
 const WS_PROTOCOL = window.location.protocol === "https:" ? "wss" : "ws";
 const WS_BASE_URL = (import.meta.env.VITE_WS_BASE_URL || `${WS_PROTOCOL}://${window.location.hostname}:8001/ws`).replace(/\/$/, "");
 const carIcon = L.divIcon({ className: "map-car-icon", html: "<span>🚐</span>", iconSize: [38, 38], iconAnchor: [19, 19] });
+// Grey marker for a car whose driver turned location off, labelled with when it was last seen.
+function shortTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+}
+const lastSeenIcon = (recordedAt) => L.divIcon({
+  className: "map-car-icon map-car-off",
+  html: `<span>🚐</span><em>Last seen ${shortTime(recordedAt)}</em>`,
+  iconSize: [38, 38], iconAnchor: [19, 19],
+});
 const pickupIcon = L.divIcon({ className: "map-pickup-icon", html: "<span>●</span>", iconSize: [24, 24], iconAnchor: [12, 12] });
 
 function normalizeRows(trackingRows, assignments = [], outingMap = new Map(), vehicleMap = new Map(), driverMap = new Map()) {
@@ -191,7 +203,9 @@ export default function LiveMapPage() {
 
   // Only cars whose driver is sharing right now get a marker; the admin list still shows every car.
   const liveRows = rows.filter((row) => asPosition(row.location) && row.status === "active");
-  const coordinates = [...liveRows.map((row) => asPosition(row.location)), ...pickups.map((pickup) => pickup.position)];
+  // Admins also see where cars with location off were last seen (grey markers).
+  const lastSeenRows = isAdmin ? rows.filter((row) => asPosition(row.location) && row.status !== "active") : [];
+  const coordinates = [...liveRows, ...lastSeenRows].map((row) => asPosition(row.location)).concat(pickups.map((pickup) => pickup.position));
   const center = coordinates[0] || DEFAULT_CENTER;
   const activeCount = rows.filter((row) => row.status === "active").length;
   const backPath = isAdmin ? "/admin" : ridePath;
@@ -236,11 +250,14 @@ export default function LiveMapPage() {
                 {liveRows.map((row) => <Marker key={`vehicle-${row.outing_vehicle}`} position={asPosition(row.location)} icon={carIcon}>
                   <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status">{row.status === "active" ? "Location on" : "Location off · last seen"}</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
+                {lastSeenRows.map((row) => <Marker key={`last-${row.outing_vehicle}`} position={asPosition(row.location)} icon={lastSeenIcon(row.location?.recorded_at)} zIndexOffset={-500}>
+                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status popup-status-off">Location off · last seen here</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
+                </Marker>)}
                 {pickups.map((pickup, index) => <Marker key={`pickup-${index}`} position={pickup.position} icon={pickupIcon}>
                   <Popup><div className="map-popup"><strong>Pickup · {pickup.name}</strong><span>{pickup.address}</span></div></Popup>
                 </Marker>)}
               </MapContainer>}
-            {!loading && !liveRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>
+            {!loading && !liveRows.length && !lastSeenRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>
               <strong>{isAdmin ? "No car is sharing location" : "No live location yet"}</strong><span>{isAdmin ? "A car appears here when its driver turns live location on." : "The car marker appears when your driver starts sharing GPS."}</span></div>}
             <div className="map-legend"><span className="legend-car">🚐</span> Car <span className="legend-pickup">●</span> Pickup</div>
           </section>
