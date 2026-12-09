@@ -189,7 +189,8 @@ export default function LiveMapPage() {
     navigate(ridePath, { replace: true, state: { mapClosed: true } });
   }, [isAdmin, loading, error, anyLive, navigate, ridePath]);
 
-  const liveRows = rows.filter((row) => asPosition(row.location) && (isAdmin || row.status === "active"));
+  // Only cars whose driver is sharing right now get a marker; the admin list still shows every car.
+  const liveRows = rows.filter((row) => asPosition(row.location) && row.status === "active");
   const coordinates = [...liveRows.map((row) => asPosition(row.location)), ...pickups.map((pickup) => pickup.position)];
   const center = coordinates[0] || DEFAULT_CENTER;
   const activeCount = rows.filter((row) => row.status === "active").length;
@@ -240,7 +241,7 @@ export default function LiveMapPage() {
                 </Marker>)}
               </MapContainer>}
             {!loading && !liveRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>
-              <strong>No live location yet</strong><span>The car marker appears when your driver starts sharing GPS.</span></div>}
+              <strong>{isAdmin ? "No car is sharing location" : "No live location yet"}</strong><span>{isAdmin ? "A car appears here when its driver turns live location on." : "The car marker appears when your driver starts sharing GPS."}</span></div>}
             <div className="map-legend"><span className="legend-car">🚐</span> Car <span className="legend-pickup">●</span> Pickup</div>
           </section>
 
