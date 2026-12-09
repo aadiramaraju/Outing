@@ -126,9 +126,7 @@ export default function EmployeeDashboard() {
                   <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span></div>}
             </section>
             <section className="employee-trip-details"><div className="employee-section-title"><span className="employee-section-icon vehicle-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 16v-4.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.7" r="1" fill="currentColor" /><circle cx="16" cy="13.7" r="1" fill="currentColor" /></svg></span><div><span className="eyebrow">YOUR RIDE</span><h3>{trip.vehicle.name}</h3></div></div>
-              
-              <div className="employee-driver"><span className="driver-avatar">{trip.driver.name?.slice(0, 1).toUpperCase()}</span><div><small>DRIVING THE VEHICLE</small><strong>{trip.driver.name}</strong>
-                {trip.driver.phone && <a href={`tel:${trip.driver.phone}`}>{trip.driver.phone}</a>}</div></div>
+
             </section>
           </div>
           <section className="fellow-passengers"><div className="employee-section-title"><span className="eyebrow">TRAVELLING WITH YOU</span><span className="passenger-count">{trip.passengers.length + 1}</span></div>
