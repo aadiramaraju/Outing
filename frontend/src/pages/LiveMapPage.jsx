@@ -204,7 +204,7 @@ export default function LiveMapPage() {
       </header>
       <section className="dashboard-wrap map-page-wrap">
         <div className="map-page-heading">
-          <div><Link className="back-link" to={backPath}>← Back</Link>
+          <div><Link className={`back-link${isAdmin ? " back-button" : ""}`} to={backPath}>{isAdmin ? <><span aria-hidden="true">←</span> Back to admin panel</> : "← Back"}</Link>
             {isAdmin && <span className="eyebrow">OPERATIONS</span>}
             <h1>{isAdmin ? "Live car map" : "Live location"}</h1>
             {isAdmin && <p className="muted">See assigned cars and follow active trips.</p>}</div>

@@ -77,3 +77,8 @@
   .map-page-wrap .map-only .map-frame{display:flex;flex:1;flex-direction:column;min-height:0;height:auto}
   .map-page-wrap .map-only .leaflet-map{flex:1;min-height:0;height:auto}
 }
+/* admin live map: a clear back button instead of small grey text */
+.back-link.back-button{display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;padding:7px 13px;border:1px solid #d6e4e0;border-radius:9px;background:#fff;color:#1f6f66;font-size:12px;font-weight:700;box-shadow:0 1px 2px rgba(29,41,57,.04);transition:background .15s,border-color .15s}
+.back-link.back-button:hover{border-color:#9fcfc4;background:#eef8f5;color:#14695a}
+.back-link.back-button span{font-size:14px;line-height:1}
+@media(max-width:600px){.map-page-wrap .back-link.back-button{padding:6px 11px;font-size:11px}}
