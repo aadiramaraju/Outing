@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -22,6 +22,10 @@ function timeLabel(value) {
 
 export default function EmployeeDashboard() {
   const { user, signOut } = useAuth();
+  // Admins open this page as "My ride" from the admin panel.
+  const isAdmin = user.role === "admin";
+  const homePath = isAdmin ? "/admin" : "/employee";
+  const mapPath = isAdmin ? "/admin/live-map" : "/employee/map";
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -100,9 +104,9 @@ export default function EmployeeDashboard() {
   }, [outingKey]);
 
   return <main className="app-shell">
-    <header className="app-topbar"><Link className="brand" to="/employee"><span className="brand-mark">O</span><span>outingmate</span></Link>
+    <header className="app-topbar"><Link className="brand" to={homePath}><span className="brand-mark">O</span><span>outingmate</span></Link>
       <div className="topbar-user"><span className="avatar">{user.name?.slice(0, 1).toUpperCase()}</span><span className="user-name">{user.name}</span>
-        <button className="text-button" onClick={signOut}>Sign out</button></div></header>
+        {isAdmin ? <Link className="text-button" to="/admin">← Admin panel</Link> : <button className="text-button" onClick={signOut}>Sign out</button>}</div></header>
     <section className="dashboard-wrap employee-wrap">
       <h1 className="driver-page-title">Your trip details</h1>
       {error && <div className="notice notice-error employee-error" role="alert">{error}</div>}
@@ -112,7 +116,7 @@ export default function EmployeeDashboard() {
             <h2>{trip.outing.name}</h2>{trip.outing.destination && <p>{trip.outing.destination}</p>}</div>
             <div className="employee-trip-status">
               {trip.trip_status === "active"
-                ? <Link className="map-shortcut is-live" to="/employee/map"><i className="live-dot" />Live location <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>
+                ? <Link className="map-shortcut is-live" to={mapPath}><i className="live-dot" />Live location <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>
                 : <span className="map-shortcut is-disabled" aria-disabled="true" title="Available when your driver turns on live location">Live location off</span>}</div>
           </div>
           <div className="employee-trip-columns">

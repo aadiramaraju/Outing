@@ -85,10 +85,12 @@ class AuthenticationAndMyOutingTests(APITestCase):
         other_passenger = next(row for row in response.data[0]["passengers"] if row["name"] == "employee.same-car")
         self.assertNotIn("pickup_address", other_passenger)
 
-    def test_admin_cannot_use_personal_assignment_endpoint(self):
+    def test_admin_without_a_seat_sees_no_rides(self):
+        # Admins may ride in a car too; one who is not a passenger simply has no rides.
         self.client.force_authenticate(self.admin)
         response = self.client.get("/api/assignments/my-outing/")
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
 
     def test_non_admin_cannot_list_employee_records(self):
         self.client.force_authenticate(self.employee_user)

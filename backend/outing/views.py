@@ -73,10 +73,12 @@ class MyOutingView(APIView):
 
     def get(self, request):
         user = request.user
+        # Admins can also ride in a car (they appear in the employee list), so they see their seat like an employee.
+        rider = user.role in ("employee", "admin")
         assignments = OutingVehicle.objects.filter(outing__is_deleted=False).select_related(
             "outing", "vehicle", "driver__user"
         ).prefetch_related("passengers__employee__user")
-        if user.role == "employee":
+        if rider:
             assignments = assignments.filter(passengers__employee__user=user)
         elif user.role == "driver":
             assignments = assignments.filter(driver__user=user)
@@ -92,7 +94,7 @@ class MyOutingView(APIView):
             for passenger in assignment.passengers.all():
                 row = {
                     "pickup_id": passenger.pk,
-                    "is_self": user.role == "employee" and passenger.employee.user_id == user.id,
+                    "is_self": rider and passenger.employee.user_id == user.id,
                     "name": passenger.employee.user.get_full_name() or passenger.employee.user.username,
                     "pickup_status": passenger.pickup_status,
                 }
@@ -104,7 +106,7 @@ class MyOutingView(APIView):
                         "pickup_longitude": str(passenger.pickup_longitude) if passenger.pickup_longitude is not None else None,
                         "pickup_time": passenger.pickup_time,
                     })
-                if user.role == "employee" and passenger.employee.user_id == user.id:
+                if rider and passenger.employee.user_id == user.id:
                     my_pickup = row.copy()
                 passengers.append(row)
             item = {
@@ -125,7 +127,7 @@ class MyOutingView(APIView):
                 "trip_status": trip.status if trip else "not_started",
                 "passengers": passengers,
             }
-            if user.role == "employee":
+            if rider:
                 item["my_pickup"] = my_pickup
             if trip and hasattr(trip, "latest_location"):
                 location = trip.latest_location

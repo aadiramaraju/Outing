@@ -32,6 +32,7 @@ export default function App() {
           <Route path="/admin/:resource" element={<AdminResourcePage />} />
         </Route>
         <Route path="/admin/live-map" element={<LiveMapPage />} />
+        <Route path="/admin/my-ride" element={<EmployeeDashboard />} />
       </Route>
       <Route element={<ProtectedRoute roles={["driver"]} />}>
         <Route path="/driver" element={<DriverDashboard />} />
