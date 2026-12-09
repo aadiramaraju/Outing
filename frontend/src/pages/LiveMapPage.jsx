@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -57,7 +57,10 @@ function formatTimestamp(value) {
 
 export default function LiveMapPage() {
   const { user, signOut } = useAuth();
-  const isAdmin = user.role === "admin";
+  // An admin opening the map from "My ride" gets the same single-car view as an employee.
+  const rideView = useLocation().pathname.startsWith("/admin/my-ride");
+  const isAdmin = user.role === "admin" && !rideView;
+  const ridePath = user.role === "admin" ? "/admin/my-ride" : "/employee";
   const [rows, setRows] = useState([]);
   const [pickups, setPickups] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -183,14 +186,14 @@ export default function LiveMapPage() {
   const anyLive = rows.some((row) => row.status === "active");
   useEffect(() => {
     if (isAdmin || loading || error || anyLive) return;
-    navigate("/employee", { replace: true, state: { mapClosed: true } });
-  }, [isAdmin, loading, error, anyLive, navigate]);
+    navigate(ridePath, { replace: true, state: { mapClosed: true } });
+  }, [isAdmin, loading, error, anyLive, navigate, ridePath]);
 
   const liveRows = rows.filter((row) => asPosition(row.location) && (isAdmin || row.status === "active"));
   const coordinates = [...liveRows.map((row) => asPosition(row.location)), ...pickups.map((pickup) => pickup.position)];
   const center = coordinates[0] || DEFAULT_CENTER;
   const activeCount = rows.filter((row) => row.status === "active").length;
-  const backPath = isAdmin ? "/admin" : "/employee";
+  const backPath = isAdmin ? "/admin" : ridePath;
 
   return (
     <main className="app-shell">

@@ -25,7 +25,7 @@ export default function EmployeeDashboard() {
   // Admins open this page as "My ride" from the admin panel.
   const isAdmin = user.role === "admin";
   const homePath = isAdmin ? "/admin" : "/employee";
-  const mapPath = isAdmin ? "/admin/live-map" : "/employee/map";
+  const mapPath = isAdmin ? "/admin/my-ride/map" : "/employee/map";
   const location = useLocation();
   const [mapClosed, setMapClosed] = useState(Boolean(location.state?.mapClosed));
   useEffect(() => {
