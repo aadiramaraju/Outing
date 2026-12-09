@@ -183,3 +183,6 @@
 .employee-pickup-card .pickup-location-row address,.dashboard-wrap .employee-pickup-card .pickup-location-row address{margin:0}
 .employee-pickup-card .pickup-location-row .pickup-missing{margin:0}
 .employee-pickup-card .employee-pickup-footer{margin-top:10px}
+/* shown after the live map closes because the driver switched location off */
+.employee-map-closed{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid #f0dcb4;border-radius:10px;background:#fff8ea;color:#8a5a12;font-size:12px;font-weight:600}
+.employee-map-closed button{border:0;background:none;color:inherit;font-size:16px;line-height:1;cursor:pointer}

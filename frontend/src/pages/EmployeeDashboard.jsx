@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import "../employee.css";
@@ -26,6 +26,14 @@ export default function EmployeeDashboard() {
   const isAdmin = user.role === "admin";
   const homePath = isAdmin ? "/admin" : "/employee";
   const mapPath = isAdmin ? "/admin/live-map" : "/employee/map";
+  const location = useLocation();
+  const [mapClosed, setMapClosed] = useState(Boolean(location.state?.mapClosed));
+  useEffect(() => {
+    if (!mapClosed) return undefined;
+    window.history.replaceState({}, ""); // do not show the message again after a refresh
+    const timer = window.setTimeout(() => setMapClosed(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [mapClosed]);
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -109,6 +117,7 @@ export default function EmployeeDashboard() {
         {isAdmin ? <Link className="text-button" to="/admin">← Admin panel</Link> : <button className="text-button" onClick={signOut}>Sign out</button>}</div></header>
     <section className="dashboard-wrap employee-wrap">
       <h1 className="driver-page-title">Your trip details</h1>
+      {mapClosed && <div className="notice employee-map-closed" role="status">The driver turned off live location, so the map was closed.<button onClick={() => setMapClosed(false)} aria-label="Dismiss">×</button></div>}
       {error && <div className="notice notice-error employee-error" role="alert">{error}</div>}
       {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your outing…</p></section> : trips.length ? <div className="employee-trip-list">
         {trips.map((trip) => <article className="employee-trip-card" key={trip.outing.id}>

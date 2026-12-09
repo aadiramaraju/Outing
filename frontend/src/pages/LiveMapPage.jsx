@@ -1,5 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -64,6 +64,7 @@ export default function LiveMapPage() {
   const [error, setError] = useState("");
   const [liveOutings, setLiveOutings] = useState(new Set());
   const socketSetRef = useRef(new Set());
+  const navigate = useNavigate();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -178,6 +179,13 @@ export default function LiveMapPage() {
   }, [outingKey]);
 
   // Employees only see cars whose driver is currently sharing; admins also see last known positions.
+  // Employees can only follow a car while its driver shares location: once it is off, go back to the trip screen.
+  const anyLive = rows.some((row) => row.status === "active");
+  useEffect(() => {
+    if (isAdmin || loading || error || anyLive) return;
+    navigate("/employee", { replace: true, state: { mapClosed: true } });
+  }, [isAdmin, loading, error, anyLive, navigate]);
+
   const liveRows = rows.filter((row) => asPosition(row.location) && (isAdmin || row.status === "active"));
   const coordinates = [...liveRows.map((row) => asPosition(row.location)), ...pickups.map((pickup) => pickup.position)];
   const center = coordinates[0] || DEFAULT_CENTER;
