@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from outing.views import (
@@ -16,7 +17,13 @@ router.register("outings", OutingViewSet)
 router.register("assignments/vehicle", OutingVehicleViewSet)
 router.register("assignments/passenger", PassengerAssignmentViewSet)
 
+def backend_status(request):
+    """The backend has no web page; this shows it is up when the address is opened in a browser."""
+    return JsonResponse({"service": "OutingMate backend", "status": "running", "app": "Open the OutingMate app to sign in."})
+
+
 urlpatterns = [
+    path("", backend_status, name="backend-status"),
     path("admin/", admin.site.urls),
     path("api/auth/login/", LoginView.as_view(), name="api-login"),
     path("api/auth/refresh/", TokenRefreshView.as_view(), name="api-token-refresh"),
