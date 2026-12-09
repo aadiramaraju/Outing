@@ -1,0 +1,3 @@
+-r requirements.txt
+gunicorn>=23.0,<24.0
+mysqlclient>=2.2,<3.0

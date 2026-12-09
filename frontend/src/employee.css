@@ -1,0 +1,185 @@
+.employee-wrap{padding-top:43px}.employee-error{margin-bottom:18px}.employee-trip-list{display:grid;gap:18px}
+.employee-trip-card{overflow:hidden;border:1px solid #e7ebef;border-radius:16px;background:#fff;box-shadow:0 7px 25px rgba(29,41,57,.035)}
+.employee-trip-head{display:flex;justify-content:space-between;gap:20px;padding:23px 25px;border-bottom:1px solid #edf0f2}
+.employee-trip-head .eyebrow{color:#168176}.employee-trip-head h2{margin:7px 0 4px;color:#2e3c4c;font-family:Manrope,sans-serif;font-size:22px;letter-spacing:-.6px}.employee-trip-head p{margin:0;color:#7f8b99;font-size:12px}
+.employee-trip-status{display:flex;flex-direction:column;align-items:flex-end;gap:9px}.employee-trip-status small{display:flex;align-items:center;gap:6px;color:#8d98a5;font-size:9px;white-space:nowrap}.employee-trip-status small i,.employee-live-footer>span{width:7px;height:7px;border-radius:50%;background:#b8c0c9}.live-dot{background:#28a276!important;box-shadow:0 0 0 3px #e6f5ee}
+.employee-trip-columns{display:grid;grid-template-columns:1fr 1fr;gap:15px;padding:21px 24px 18px}
+.employee-pickup-card,.employee-trip-details{min-width:0;padding:18px;border:1px solid #e9eeef;border-radius:12px;background:#fbfcfc}
+.employee-pickup-card{background:linear-gradient(145deg,#f3faf7,#fbfdfc)}.employee-section-title{display:flex;align-items:center;gap:10px}.employee-section-icon{display:grid;flex:none;place-items:center;width:34px;height:34px;border-radius:10px;background:#e1f1eb;color:#197d70;font-size:18px}.employee-section-title .eyebrow{color:#87939f;font-size:8px}.employee-section-title h3{margin:4px 0 0;color:#344254;font-family:Manrope,sans-serif;font-size:13px}
+.vehicle-section-icon{font-size:16px;background:#edf1f7}.employee-pickup-card address{display:block;margin:18px 0 6px;color:#344254;font-size:14px;font-style:normal;font-weight:700;line-height:1.5}.pickup-coordinates{color:#95a0ac;font-size:9px;letter-spacing:.2px}
+.employee-pickup-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;padding-top:13px;border-top:1px solid #e8efec}.employee-pickup-footer small,.employee-pickup-footer strong{display:block}.employee-pickup-footer small{margin-bottom:5px;color:#929da8;font-size:8px;font-weight:700;letter-spacing:1px}.employee-pickup-footer strong{color:#405061;font-size:11px}
+.pickup-missing{margin:17px 0 0;color:#7f8c98;font-size:11px;line-height:1.6}
+.vehicle-type-line{margin:8px 0 13px 44px;color:#8a96a3;font-size:10px}.employee-driver{display:flex;align-items:center;gap:10px;margin:13px 0;padding:12px 0;border-top:1px solid #e9edef;border-bottom:1px solid #e9edef}.driver-avatar{display:grid;flex:none;place-items:center;width:34px;height:34px;border-radius:50%;background:#e7f1f4;color:#417586;font-size:13px;font-weight:700}.employee-driver small,.employee-driver strong,.employee-driver a{display:block}.employee-driver small{margin-bottom:4px;color:#929da8;font-size:8px;font-weight:700;letter-spacing:1px}.employee-driver strong{color:#39495a;font-size:11px}.employee-driver a{margin-top:4px;color:#168176;font-size:10px}
+.employee-route-info{display:grid;grid-template-columns:1fr 1fr;gap:10px}.employee-route-info small,.employee-route-info strong{display:block}.employee-route-info small{margin-bottom:5px;color:#929da8;font-size:8px;font-weight:700;letter-spacing:.8px}.employee-route-info strong{overflow:hidden;color:#566475;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.fellow-passengers{padding:0 24px 17px}.fellow-passengers>.employee-section-title{gap:8px;margin-bottom:10px}.passenger-count{display:grid;place-items:center;min-width:20px;height:20px;border-radius:7px;background:#edf3f4;color:#607685;font-size:9px;font-weight:700}.fellow-list{display:flex;flex-wrap:wrap;gap:7px}.fellow-chip{display:flex;align-items:center;gap:6px;padding:5px 9px 5px 5px;border:1px solid #edf0f2;border-radius:20px;color:#596777;font-size:9px}.fellow-chip i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#f0f2f6;color:#6e7c8c;font-size:9px;font-style:normal;font-weight:700}.fellow-chip.fellow-self{border-color:#d7ece4;background:#f4fbf8;color:#1b796c}.fellow-chip.fellow-self i{background:#dff1e9;color:#188071}.fellow-chip b{font-size:7px;letter-spacing:.5px}
+.employee-live-footer{display:flex;align-items:center;gap:8px;padding:13px 24px;border-top:1px solid #edf0f2;background:#fcfdfd;color:#8a96a2;font-size:9px}.employee-live-footer>span{flex:none}.employee-live-footer>a{margin-left:auto;color:#188176;font-size:10px;font-weight:700;white-space:nowrap}
+@media(max-width:700px){.employee-trip-columns{grid-template-columns:1fr;padding:16px}.employee-trip-head{padding:19px 17px}.fellow-passengers{padding:0 16px 16px}.employee-live-footer{padding:12px 16px}}
+@media(max-width:520px){.employee-wrap{padding-top:30px}.employee-wrap .welcome-row{align-items:center}.employee-wrap .welcome-row h1{font-size:29px}.employee-wrap .map-shortcut{padding:9px;font-size:9px}.employee-trip-head{gap:9px}.employee-trip-head h2{font-size:18px}.employee-trip-status{gap:7px}.employee-trip-status small{font-size:8px}.employee-pickup-card,.employee-trip-details{padding:15px}.employee-route-info{grid-template-columns:1fr}.employee-live-footer{align-items:flex-start;line-height:1.5}.employee-live-footer>a{padding-left:4px}}
+.employee-trip-details .employee-driver:last-child{margin-bottom:0;padding-bottom:0;border-bottom:0}
+.employee-live-footer>.map-link-disabled{margin-left:auto;font-size:10px;font-style:normal}
+@media(max-width:600px){.employee-live-footer{flex-wrap:wrap}.employee-live-footer>a,.employee-live-footer>.map-link-disabled{flex-basis:100%;margin-left:15px;padding-left:0}}
+.employee-pickup-footer.no-time{justify-content:flex-start;margin-top:10px;padding-top:0;border-top:0}
+@media(max-width:600px){
+  .employee-trip-columns{gap:10px;padding:12px}
+  .employee-pickup-card,.employee-trip-details{padding:12px;border-radius:11px}
+  .employee-section-title{gap:9px;margin-bottom:6px}
+  .employee-section-icon{width:30px;height:30px;border-radius:9px}
+  .employee-section-icon svg{width:16px;height:16px}
+  .employee-section-title .eyebrow{font-size:7.5px}
+  .employee-section-title h3{margin-top:2px;font-size:12px}
+  .employee-pickup-card address{margin:8px 0 2px;font-size:12px}
+  .employee-pickup-footer{margin-top:10px;padding-top:9px}
+  .employee-pickup-footer.no-time{margin-top:6px;padding-top:0}
+  .employee-pickup-footer strong{font-size:11px}
+  .employee-pickup-footer .admin-status{padding:4px 8px;font-size:9px}
+  .employee-driver{margin:8px 0 0;padding:9px 0 0}
+  .employee-driver .driver-avatar{width:30px;height:30px;font-size:12px}
+}
+
+/* extra-compact phone layout */
+@media(max-width:600px){
+  .dashboard-wrap .employee-title-row{margin-bottom:10px}
+  .dashboard-wrap .employee-title-row .driver-page-title{font-size:15px}
+  .dashboard-wrap .employee-title-row .map-shortcut{gap:6px;padding:6px 9px;border-radius:8px;font-size:10px}
+  .dashboard-wrap .employee-trip-card{border-radius:12px}
+  .dashboard-wrap .employee-trip-head{gap:8px;padding:12px 13px}
+  .dashboard-wrap .employee-trip-head .eyebrow{font-size:8px;letter-spacing:1px}
+  .dashboard-wrap .employee-trip-head h2{margin:3px 0 0;font-size:15px}
+  .dashboard-wrap .employee-trip-status{gap:5px}
+  .dashboard-wrap .employee-trip-status .status-pill{padding:4px 8px;font-size:9px}
+  .dashboard-wrap .employee-trip-status small{font-size:7.5px}
+  .dashboard-wrap .employee-trip-columns{gap:8px;padding:10px}
+  .dashboard-wrap .employee-pickup-card,.dashboard-wrap .employee-trip-details{padding:10px;border-radius:10px}
+  .dashboard-wrap .employee-section-title{gap:8px;margin-bottom:4px}
+  .dashboard-wrap .employee-section-icon{width:26px;height:26px;border-radius:8px}
+  .dashboard-wrap .employee-section-icon svg{width:14px;height:14px}
+  .dashboard-wrap .employee-section-title .eyebrow{font-size:7px}
+  .dashboard-wrap .employee-section-title h3{margin-top:1px;font-size:11px}
+  .dashboard-wrap .employee-pickup-card address{margin:6px 0 0;font-size:11px}
+  .dashboard-wrap .employee-pickup-footer.no-time{margin-top:6px}
+  .dashboard-wrap .employee-pickup-footer .admin-status{padding:3px 7px;font-size:8.5px}
+  .dashboard-wrap .employee-driver{gap:8px;margin-top:6px;padding-top:7px}
+  .dashboard-wrap .employee-driver .driver-avatar{width:26px;height:26px;font-size:11px}
+  .dashboard-wrap .employee-driver small{margin-bottom:2px;font-size:7px}
+  .dashboard-wrap .employee-driver strong{font-size:11px}
+  .dashboard-wrap .fellow-passengers{padding:0 12px 12px}
+  .dashboard-wrap .fellow-passengers>.employee-section-title{margin-bottom:7px}
+  .dashboard-wrap .fellow-chip{gap:5px;padding:3px 8px 3px 3px;font-size:9px}
+  .dashboard-wrap .fellow-chip i{width:18px;height:18px;font-size:8px}
+  .dashboard-wrap .employee-live-footer{padding:9px 12px;font-size:8.5px}
+}
+.employee-trip-status .map-shortcut{gap:7px;padding:7px 11px;border-radius:20px;font-size:11px}
+.employee-trip-status .map-shortcut span{font-size:13px}
+@media(max-width:600px){.dashboard-wrap .employee-trip-status .map-shortcut{gap:6px;padding:5px 9px;font-size:9.5px}.dashboard-wrap .employee-trip-status .map-shortcut span{font-size:11px}.dashboard-wrap .driver-page-title{margin-bottom:10px;font-size:15px}}
+
+/* phones: the trip card fills the screen exactly, no empty band at the bottom */
+@media(max-width:600px){
+  .app-shell:has(.employee-wrap){display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+  .dashboard-wrap.employee-wrap{display:flex;flex:1;flex-direction:column;padding-bottom:12px}
+  .employee-wrap>.employee-trip-list{flex:1}
+  .employee-wrap .employee-trip-card:only-child{display:flex;flex-direction:column;height:100%}
+  .employee-wrap .employee-trip-card:only-child .employee-live-footer{margin-top:auto}
+}
+
+@media(max-width:600px){.dashboard-wrap .employee-trip-status .map-shortcut-arrow svg{width:11px;height:11px}}
+
+/* ===== taller phones (iPhone 11/12/13/14/15, most Android): roomier sizes so the card fills the screen ===== */
+@media(max-width:600px) and (min-height:680px){
+  .dashboard-wrap .employee-title-row .driver-page-title,.employee-wrap>.driver-page-title{margin-bottom:12px;font-size:18px}
+  .dashboard-wrap .employee-trip-head{padding:16px}
+  .dashboard-wrap .employee-trip-head .eyebrow{font-size:9px}
+  .dashboard-wrap .employee-trip-head h2{font-size:18px}
+  .dashboard-wrap .employee-trip-status .map-shortcut{gap:7px;padding:8px 12px;font-size:11px}
+  .dashboard-wrap .employee-trip-columns{gap:12px;padding:14px}
+  .dashboard-wrap .employee-pickup-card,.dashboard-wrap .employee-trip-details{padding:16px;border-radius:12px}
+  .dashboard-wrap .employee-section-title{gap:11px;margin-bottom:8px}
+  .dashboard-wrap .employee-section-icon{width:36px;height:36px;border-radius:11px}
+  .dashboard-wrap .employee-section-icon svg{width:19px;height:19px}
+  .dashboard-wrap .employee-section-title .eyebrow{font-size:8.5px}
+  .dashboard-wrap .employee-section-title h3{margin-top:3px;font-size:14px}
+  .dashboard-wrap .employee-pickup-card address{margin:12px 0 4px;font-size:14px}
+  .dashboard-wrap .employee-pickup-footer.no-time{margin-top:10px}
+  .dashboard-wrap .employee-pickup-footer .admin-status{padding:5px 10px;font-size:10px}
+  .dashboard-wrap .employee-driver{gap:11px;margin-top:12px;padding-top:12px}
+  .dashboard-wrap .employee-driver .driver-avatar{width:36px;height:36px;font-size:13px}
+  .dashboard-wrap .employee-driver small{margin-bottom:3px;font-size:8.5px}
+  .dashboard-wrap .employee-driver strong{font-size:14px}
+  .dashboard-wrap .fellow-passengers{padding:4px 16px 16px}
+  .dashboard-wrap .fellow-passengers>.employee-section-title{margin-bottom:10px}
+  .dashboard-wrap .fellow-chip{gap:7px;padding:5px 12px 5px 5px;font-size:12px}
+  .dashboard-wrap .fellow-chip i{width:24px;height:24px;font-size:10px}
+  .dashboard-wrap .employee-live-footer{padding:12px 16px;font-size:10.5px}
+}
+.fellow-chip.fellow-driver{border-color:#cfe3ea;background:#f2f8fb;color:#2f6577}
+.fellow-chip.fellow-driver i{background:#dcecf2;color:#2f6577}
+
+/* ===== soft colour theme (employee) ===== */
+.employee-wrap{--soft-teal:#e9f6f2;--soft-blue:#eef3fb;--soft-amber:#fdf4e6;--ink-soft:#5d6b7b}
+.app-shell:has(.employee-wrap){background:linear-gradient(180deg,#eef7f4 0,#f5f7fb 260px)}
+.employee-wrap .employee-trip-card{border-color:#e3ecea;box-shadow:0 10px 30px rgba(24,98,86,.06)}
+.employee-wrap .employee-trip-head{background:linear-gradient(120deg,#f4fbf8 0,#fff 70%);border-bottom-color:#e8f0ee}
+.employee-wrap .employee-trip-head .eyebrow{color:#2a8a7b}
+/* pickup card: mint; ride card: soft blue */
+.employee-wrap .employee-pickup-card{border-color:#dcefe8;background:linear-gradient(160deg,#eef8f4,#fbfefd)}
+.employee-wrap .employee-trip-details{border-color:#e1e9f6;background:linear-gradient(160deg,#f1f5fc,#fcfdff)}
+.employee-wrap .employee-pickup-card .employee-section-icon{background:#d9f0e8;color:#1f7d6c}
+.employee-wrap .employee-trip-details .employee-section-icon{background:#e1e9f8;color:#3d5f9e}
+.employee-wrap .employee-trip-details .employee-driver{border-top-color:#e3e9f4}
+.employee-wrap .employee-driver .driver-avatar{background:#e1e9f8;color:#3d5f9e}
+/* status badge */
+.employee-wrap .employee-pickup-footer .admin-status{background:#fdf1df;color:#a3661c}
+.employee-wrap .employee-pickup-footer .admin-status.pickup-picked_up{background:#e2f4ea;color:#237a55}
+.employee-wrap .employee-pickup-footer .admin-status.pickup-not_available{background:#fbe9e6;color:#ad4e42}
+/* travelling with you */
+.employee-wrap .passenger-count{background:#e9f6f2;color:#2a7a6a}
+.employee-wrap .fellow-chip{border-color:#e7ecf0;background:#fff;color:#45535f}
+.employee-wrap .fellow-chip.fellow-self{border-color:#cfeadf;background:#effaf5;color:#1d7563}
+.employee-wrap .fellow-chip.fellow-driver{border-color:#dbe5f5;background:#f2f6fd;color:#3d5f9e}
+.employee-wrap .fellow-chip.fellow-driver i{background:#dde7f8;color:#3d5f9e}
+.employee-wrap .fellow-chip b{opacity:.8}
+/* live-location button off: soft, not grey-heavy */
+.employee-wrap .map-shortcut.is-disabled{border-color:#e8ecef;background:#f6f8f9;color:#a1abb5}
+/* footer: dot and text on one line */
+.employee-wrap .employee-live-footer{flex-wrap:nowrap;align-items:center;background:#f8fbfa;color:#7c8a96}
+.employee-wrap .employee-live-footer>span{flex:none;margin-top:0}
+
+/* ===== slightly deeper (medium) tones ===== */
+.app-shell:has(.employee-wrap){background:linear-gradient(180deg,#dff1eb 0,#eef3f6 320px)}
+.employee-wrap .driver-page-title{color:#1f3b44}
+.employee-wrap .employee-trip-card{border-color:#d3e4df;box-shadow:0 12px 32px rgba(20,84,74,.09)}
+.employee-wrap .employee-trip-head{background:linear-gradient(120deg,#e2f3ed 0,#f7fcfa 75%);border-bottom-color:#d9e9e4}
+.employee-wrap .employee-trip-head .eyebrow{color:#1d7a6b}
+.employee-wrap .employee-trip-head h2{color:#1f3440}
+.employee-wrap .employee-pickup-card{border-color:#c4e3d7;background:linear-gradient(160deg,#dcf1e8,#f3faf7)}
+.employee-wrap .employee-trip-details{border-color:#cbd9f0;background:linear-gradient(160deg,#e1eaf8,#f5f8fd)}
+.employee-wrap .employee-pickup-card .employee-section-icon{background:#bfe5d7;color:#14695a}
+.employee-wrap .employee-trip-details .employee-section-icon{background:#cbd9f3;color:#2f4f8c}
+.employee-wrap .employee-section-title .eyebrow{color:#6c7f8c}
+.employee-wrap .employee-section-title h3,.employee-wrap .employee-pickup-card address,.employee-wrap .employee-driver strong{color:#22343f}
+.employee-wrap .employee-trip-details .employee-driver{border-top-color:#d2ddef}
+.employee-wrap .employee-driver .driver-avatar{background:#cbd9f3;color:#2f4f8c}
+.employee-wrap .employee-pickup-footer .admin-status{background:#f9e2bf;color:#8a5212}
+.employee-wrap .employee-pickup-footer .admin-status.pickup-picked_up{background:#c9ebd8;color:#1a6644}
+.employee-wrap .employee-pickup-footer .admin-status.pickup-not_available{background:#f5d3cd;color:#953c31}
+.employee-wrap .passenger-count{background:#cdeadf;color:#1d6b5b}
+.employee-wrap .fellow-chip{border-color:#d9e1e7;background:#fbfcfd;color:#34434f}
+.employee-wrap .fellow-chip.fellow-self{border-color:#b6dfcf;background:#dcf2e9;color:#16624f}
+.employee-wrap .fellow-chip.fellow-self i{background:#bfe5d7;color:#14695a}
+.employee-wrap .fellow-chip.fellow-driver{border-color:#c5d4ef;background:#e3ebf9;color:#2f4f8c}
+.employee-wrap .fellow-chip.fellow-driver i{background:#cbd9f3;color:#2f4f8c}
+.employee-wrap .map-shortcut.is-live{border-color:#8fcfb8;background:#d9f1e7;color:#14695a}
+.employee-wrap .map-shortcut.is-disabled{border-color:#dbe1e6;background:#eef1f4;color:#8c98a4}
+.employee-wrap .employee-live-footer{border-top-color:#dde9e5;background:#eef6f3;color:#5f707c}
+
+/* ===== white page + white card header ===== */
+.app-shell:has(.employee-wrap){background:#fff}
+.employee-wrap .employee-trip-head{background:#fff;border-bottom-color:#edf1f3}
+.employee-wrap .employee-trip-card{border-color:#e4eaee;box-shadow:0 6px 22px rgba(30,48,60,.06)}
+.employee-wrap .employee-live-footer{background:#fff;border-top-color:#edf1f3}
+/* pickup card: "Be ready at your stop" on top, then pin + YOUR PICKUP / address */
+.employee-pickup-card .pickup-ready-title{margin-bottom:10px}
+.employee-pickup-card .pickup-location-row{align-items:center}
+.employee-pickup-card .pickup-location-row>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.employee-pickup-card .pickup-location-row address,.dashboard-wrap .employee-pickup-card .pickup-location-row address{margin:0}
+.employee-pickup-card .pickup-location-row .pickup-missing{margin:0}
+.employee-pickup-card .employee-pickup-footer{margin-top:10px}

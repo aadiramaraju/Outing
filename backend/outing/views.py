@@ -1,0 +1,441 @@
+import json
+
+from django.core.serializers.json import DjangoJSONEncoder
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import status
+from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from .models import (
+    Driver, Employee, Outing, OutingVehicle, PassengerAssignment, TripTracking,
+    Vehicle, VehicleLatestLocation, VehicleLocation,
+)
+from .permissions import IsAdmin, IsDriver
+from .serializers import (
+    DriverSerializer, EmployeeSerializer, LoginSerializer, LogoutSerializer, OutingSerializer,
+    LocationUpdateSerializer, OutingVehicleSerializer, PassengerAssignmentSerializer,
+    PickupStatusUpdateSerializer, TripStartSerializer, VehicleSerializer,
+)
+
+
+class LoginView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "login"
+
+    def post(self, request):
+        serializer = LoginSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.validated_data)
+
+
+class TokenRefreshView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        serializer = TokenRefreshSerializer(data=request.data)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError:
+            return Response({"detail": "Invalid or expired refresh token."}, status=status.HTTP_401_UNAUTHORIZED)
+        return Response(serializer.validated_data)
+
+
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = LogoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            refresh = RefreshToken(serializer.validated_data["refresh"])
+            if str(refresh.get("user_id")) != str(request.user.pk):
+                return Response({"detail": "Refresh token does not belong to this user."}, status=403)
+            refresh.blacklist()
+        except TokenError:
+            return Response({"detail": "Invalid or expired refresh token."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MyOutingView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        assignments = OutingVehicle.objects.filter(outing__is_deleted=False).select_related(
+            "outing", "vehicle", "driver__user"
+        ).prefetch_related("passengers__employee__user")
+        if user.role == "employee":
+            assignments = assignments.filter(passengers__employee__user=user)
+        elif user.role == "driver":
+            assignments = assignments.filter(driver__user=user)
+        else:
+            return Response({"detail": "This endpoint is for assigned employees and drivers."}, status=403)
+
+        items = []
+        for assignment in assignments.distinct().order_by("outing__date", "outing__departure_time"):
+            outing = assignment.outing
+            trip = getattr(assignment, "tracking", None)
+            passengers = []
+            my_pickup = None
+            for passenger in assignment.passengers.all():
+                row = {
+                    "pickup_id": passenger.pk,
+                    "is_self": user.role == "employee" and passenger.employee.user_id == user.id,
+                    "name": passenger.employee.user.get_full_name() or passenger.employee.user.username,
+                    "pickup_status": passenger.pickup_status,
+                }
+                # Drivers see pickup instructions for their passengers. Employees see only their own address.
+                if user.role == "driver" or passenger.employee.user_id == user.id:
+                    row.update({
+                        "pickup_address": passenger.pickup_address,
+                        "pickup_latitude": str(passenger.pickup_latitude) if passenger.pickup_latitude is not None else None,
+                        "pickup_longitude": str(passenger.pickup_longitude) if passenger.pickup_longitude is not None else None,
+                        "pickup_time": passenger.pickup_time,
+                    })
+                if user.role == "employee" and passenger.employee.user_id == user.id:
+                    my_pickup = row.copy()
+                passengers.append(row)
+            item = {
+                "outing_vehicle_id": assignment.pk,
+                "outing": {
+                    "id": outing.id, "name": outing.name, "date": outing.date,
+                    "destination": outing.destination, "departure_location": outing.departure_location,
+                    "departure_time": outing.departure_time, "expected_return_time": outing.expected_return_time,
+                    "status": outing.status,
+                },
+                "vehicle": {
+                    "id": assignment.vehicle_id, "name": assignment.vehicle.name,
+                },
+                "driver": {
+                    "name": assignment.driver.user.get_full_name() or assignment.driver.user.username,
+                    "phone": assignment.driver.phone,
+                },
+                "trip_status": trip.status if trip else "not_started",
+                "passengers": passengers,
+            }
+            if user.role == "employee":
+                item["my_pickup"] = my_pickup
+            if trip and hasattr(trip, "latest_location"):
+                location = trip.latest_location
+                item["latest_location"] = {
+                    "latitude": str(location.latitude), "longitude": str(location.longitude),
+                    "accuracy_meters": location.accuracy_meters, "recorded_at": location.recorded_at,
+                }
+            items.append(item)
+        return Response(items)
+
+
+class AdminModelViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+
+class EmployeeViewSet(AdminModelViewSet):
+    queryset = Employee.objects.select_related("user").all().order_by("employee_id")
+    serializer_class = EmployeeSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        employee = self.get_object()
+        employee.is_active = False
+        employee.save(update_fields=["is_active"])
+        if employee.user.role != "admin":  # removing the admin from the list must not block their sign-in
+            employee.user.is_active = False
+            employee.user.save(update_fields=["is_active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DriverViewSet(AdminModelViewSet):
+    queryset = Driver.objects.select_related("user").all().order_by("user__last_name", "user__first_name")
+    serializer_class = DriverSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        driver = self.get_object()
+        driver.is_active = False
+        driver.save(update_fields=["is_active"])
+        driver.user.is_active = False
+        driver.user.save(update_fields=["is_active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VehicleViewSet(AdminModelViewSet):
+    queryset = Vehicle.objects.all().order_by("name")
+    serializer_class = VehicleSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        vehicle = self.get_object()
+        vehicle.is_active = False
+        vehicle.save(update_fields=["is_active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OutingViewSet(AdminModelViewSet):
+    queryset = Outing.objects.filter(is_deleted=False).order_by("-date", "name")
+    serializer_class = OutingSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        outing = self.get_object()
+        outing.is_deleted = True
+        outing.save(update_fields=["is_deleted", "updated_at"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OutingVehicleViewSet(AdminModelViewSet):
+    queryset = OutingVehicle.objects.filter(outing__is_deleted=False).select_related("outing", "vehicle", "driver__user").all()
+    serializer_class = OutingVehicleSerializer
+
+
+class PassengerAssignmentViewSet(AdminModelViewSet):
+    queryset = PassengerAssignment.objects.filter(outing_vehicle__outing__is_deleted=False).select_related(
+        "employee__user", "outing_vehicle__outing", "outing_vehicle__vehicle"
+    ).all()
+    serializer_class = PassengerAssignmentSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        outing_id = self.request.query_params.get("outing")
+        if outing_id:
+            queryset = queryset.filter(outing_vehicle__outing_id=outing_id)
+        return queryset
+
+
+def _tracking_access_queryset(user):
+    assignments = OutingVehicle.objects.filter(outing__is_deleted=False)
+    if user.role == "admin":
+        return assignments
+    if user.role == "driver":
+        return assignments.filter(driver__user=user)
+    if user.role == "employee":
+        return assignments.filter(passengers__employee__user=user)
+    return assignments.none()
+
+
+def _location_payload(trip):
+    assignment = trip.outing_vehicle
+    location = getattr(trip, "latest_location", None)
+    return {
+        "outing_vehicle": assignment.pk,
+        "outing_id": assignment.outing_id,
+        "outing_name": assignment.outing.name,
+        "vehicle": assignment.vehicle.name,
+        "driver": assignment.driver.user.get_full_name() or assignment.driver.user.username,
+        "status": trip.status,
+        "started_at": trip.started_at,
+        "stopped_at": trip.stopped_at,
+        "location": ({
+            "latitude": str(location.latitude), "longitude": str(location.longitude),
+            "accuracy_meters": location.accuracy_meters, "recorded_at": location.recorded_at,
+        } if location else None),
+    }
+
+
+def _json_safe(payload):
+    """Turn datetimes/decimals into plain JSON values so channel layers and sockets can send them."""
+    return json.loads(json.dumps(payload, cls=DjangoJSONEncoder))
+
+
+def _broadcast_trip(trip):
+    """Push a trip's current status/location to everyone watching that car."""
+    channel_layer = get_channel_layer()
+    if not channel_layer:
+        return
+    trip = TripTracking.objects.select_related(
+        "outing_vehicle__outing", "outing_vehicle__vehicle", "outing_vehicle__driver__user"
+    ).get(pk=trip.pk)
+    async_to_sync(channel_layer.group_send)(
+        f"trip_{trip.outing_vehicle_id}",
+        {"type": "vehicle.location", "location": _json_safe(_location_payload(trip))},
+    )
+
+
+class TripStartView(APIView):
+    permission_classes = [IsAuthenticated, IsDriver]
+
+    def post(self, request):
+        serializer = TripStartSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        assignment = serializer.validated_data["outing_vehicle"]
+        with transaction.atomic():
+            assignment = OutingVehicle.objects.select_for_update().select_related("outing").get(pk=assignment.pk)
+            if assignment.driver.user_id != request.user.id:
+                return Response({"detail": "You are not assigned to this vehicle trip."}, status=403)
+            active_elsewhere = TripTracking.objects.filter(
+                outing_vehicle__driver=assignment.driver,
+                status=TripTracking.Status.ACTIVE,
+            ).exclude(outing_vehicle=assignment).exists()
+            if active_elsewhere:
+                return Response({"detail": "You already have another active trip."}, status=409)
+            trip, _ = TripTracking.objects.get_or_create(outing_vehicle=assignment)
+            # Drivers only switch location on/off, so a previously ended trip can go live again.
+            if trip.status in (TripTracking.Status.NOT_STARTED, TripTracking.Status.STOPPED):
+                trip.status = TripTracking.Status.ACTIVE
+                trip.started_at = timezone.now()
+                trip.stopped_at = None
+                trip.save(update_fields=["status", "started_at", "stopped_at", "updated_at"])
+                if assignment.outing.status == Outing.Status.SCHEDULED:
+                    assignment.outing.status = Outing.Status.ACTIVE
+                    assignment.outing.save(update_fields=["status", "updated_at"])
+        _broadcast_trip(trip)
+        return Response({"status": trip.status, "started_at": trip.started_at}, status=200)
+
+
+class TripStopView(APIView):
+    permission_classes = [IsAuthenticated, IsDriver]
+
+    def post(self, request):
+        assignment_id = request.data.get("outing_vehicle")
+        if not assignment_id:
+            return Response({"outing_vehicle": ["This field is required."]}, status=400)
+        with transaction.atomic():
+            try:
+                assignment = OutingVehicle.objects.select_for_update().get(
+                    pk=assignment_id, driver__user=request.user
+                )
+            except (OutingVehicle.DoesNotExist, ValueError, TypeError):
+                return Response({"detail": "Assigned vehicle trip not found."}, status=404)
+            try:
+                trip = TripTracking.objects.select_for_update().get(outing_vehicle=assignment)
+            except TripTracking.DoesNotExist:
+                return Response({"detail": "Trip has not been started."}, status=409)
+            if trip.status != TripTracking.Status.ACTIVE:
+                return Response({"detail": "Trip is not active."}, status=409)
+            trip.status = TripTracking.Status.STOPPED
+            trip.stopped_at = timezone.now()
+            trip.save(update_fields=["status", "stopped_at", "updated_at"])
+        _broadcast_trip(trip)
+        return Response({"status": trip.status, "stopped_at": trip.stopped_at})
+
+
+class TripPauseView(APIView):
+    permission_classes = [IsAuthenticated, IsDriver]
+
+    def post(self, request):
+        assignment_id = request.data.get("outing_vehicle")
+        if not assignment_id:
+            return Response({"outing_vehicle": ["This field is required."]}, status=400)
+        with transaction.atomic():
+            try:
+                assignment = OutingVehicle.objects.select_for_update().get(
+                    pk=assignment_id, driver__user=request.user
+                )
+            except (OutingVehicle.DoesNotExist, ValueError, TypeError):
+                return Response({"detail": "Assigned vehicle trip not found."}, status=404)
+            try:
+                trip = TripTracking.objects.select_for_update().get(outing_vehicle=assignment)
+            except TripTracking.DoesNotExist:
+                return Response({"detail": "Trip has not been started."}, status=409)
+            if trip.status == TripTracking.Status.ACTIVE:
+                trip.status = TripTracking.Status.NOT_STARTED
+                trip.stopped_at = timezone.now()
+                trip.save(update_fields=["status", "stopped_at", "updated_at"])
+        _broadcast_trip(trip)
+        return Response({"status": trip.status, "stopped_at": trip.stopped_at})
+
+
+class LocationUpdateView(APIView):
+    permission_classes = [IsAuthenticated, IsDriver]
+    throttle_scope = "gps"
+
+    def post(self, request):
+        serializer = LocationUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            with transaction.atomic():
+                trip = TripTracking.objects.select_for_update().select_related(
+                    "outing_vehicle__outing", "outing_vehicle__vehicle", "outing_vehicle__driver__user"
+                ).get(outing_vehicle_id=data["outing_vehicle"], outing_vehicle__driver__user=request.user, outing_vehicle__outing__is_deleted=False)
+                if trip.status != TripTracking.Status.ACTIVE:
+                    return Response({"detail": "Start the assigned trip before sending GPS updates."}, status=409)
+                latest = getattr(trip, "latest_location", None)
+                if latest and data["recorded_at"] < latest.recorded_at:
+                    return Response({"detail": "Location timestamp is older than the latest accepted fix."}, status=400)
+                location_values = {
+                    "latitude": data["latitude"], "longitude": data["longitude"],
+                    "accuracy_meters": data["accuracy_meters"], "recorded_at": data["recorded_at"],
+                }
+                VehicleLatestLocation.objects.update_or_create(trip=trip, defaults=location_values)
+                if settings.STORE_LOCATION_HISTORY:
+                    VehicleLocation.objects.create(trip=trip, **location_values)
+                trip.refresh_from_db()
+        except TripTracking.DoesNotExist:
+            return Response({"detail": "Assigned trip has not been started."}, status=409)
+        channel_layer = get_channel_layer()
+        if channel_layer:
+            async_to_sync(channel_layer.group_send)(
+                f"trip_{trip.outing_vehicle_id}",
+                {"type": "vehicle.location", "location": _json_safe(_location_payload(trip))},
+            )
+        return Response({"accepted": True, "recorded_at": data["recorded_at"]}, status=202)
+
+
+class LatestLocationsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        assignments = _tracking_access_queryset(request.user)
+        trips = TripTracking.objects.filter(
+            outing_vehicle__in=assignments
+        ).select_related("outing_vehicle__outing", "outing_vehicle__vehicle", "outing_vehicle__driver__user").prefetch_related("latest_location")
+        return Response([_location_payload(trip) for trip in trips.order_by("outing_vehicle__outing_id")])
+
+
+class OutingTrackingView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, outing_id):
+        assignments = _tracking_access_queryset(request.user).filter(outing_id=outing_id)
+        trips = TripTracking.objects.filter(outing_vehicle__in=assignments).select_related(
+            "outing_vehicle__outing", "outing_vehicle__vehicle", "outing_vehicle__driver__user"
+        ).prefetch_related("latest_location")
+        rows = []
+        for trip in trips:
+            row = _location_payload(trip)
+            if settings.STORE_LOCATION_HISTORY:
+                row["history"] = list(trip.location_history.order_by("recorded_at").values(
+                    "latitude", "longitude", "accuracy_meters", "recorded_at"
+                ))
+            rows.append(row)
+        return Response(rows)
+
+
+class PickupStatusView(APIView):
+    permission_classes = [IsAuthenticated, IsDriver]
+
+    def patch(self, request, pickup_id):
+        serializer = PickupStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            try:
+                pickup = PassengerAssignment.objects.select_for_update().select_related(
+                    "outing_vehicle__driver__user"
+                ).get(pk=pickup_id, outing_vehicle__driver__user=request.user, outing_vehicle__outing__is_deleted=False)
+            except PassengerAssignment.DoesNotExist:
+                return Response({"detail": "Passenger pickup not found for this driver."}, status=404)
+            # Drivers can switch between waiting / picked up / not available at any time, e.g. to fix a mistake.
+            pickup.pickup_status = serializer.validated_data["status"]
+            pickup.save(update_fields=["pickup_status"])
+        channel_layer = get_channel_layer()
+        if channel_layer:
+            async_to_sync(channel_layer.group_send)(
+                f"trip_{pickup.outing_vehicle_id}",
+                {"type": "pickup.status", "pickup": {
+                    "outing_vehicle": pickup.outing_vehicle_id, "pickup_id": pickup.pk, "pickup_status": pickup.pickup_status,
+                }},
+            )
+        return Response({"id": pickup.pk, "pickup_status": pickup.pickup_status})
+
+
+
+
+

@@ -1,0 +1,337 @@
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+from django.db import transaction
+from datetime import timedelta
+from django.utils import timezone
+import uuid
+from rest_framework import serializers
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from .models import (
+    Driver, Employee, Outing, OutingVehicle, PassengerAssignment, Vehicle,
+    TripTracking,
+)
+
+User = get_user_model()
+
+
+class LoginSerializer(serializers.Serializer):
+    identifier = serializers.CharField()
+
+    def validate(self, attrs):
+        identifier = attrs.get("identifier", "").strip()
+        user = User.objects.filter(
+            Q(username__iexact=identifier) | Q(email__iexact=identifier)
+        ).first()
+        if user is None:
+            employee = Employee.objects.select_related("user").filter(employee_id__iexact=identifier).first()
+            user = employee.user if employee else None
+        if user is None or not user.is_active:
+            raise serializers.ValidationError({"detail": "Invalid employee ID or email."})
+        if user.role == "employee":
+            profile = getattr(user, "employee_profile", None)
+            if profile is None or not profile.is_active:
+                raise serializers.ValidationError({"detail": "Invalid employee ID or email."})
+        if user.role == "driver":
+            profile = getattr(user, "driver_profile", None)
+            if profile is None or not profile.is_active:
+                raise serializers.ValidationError({"detail": "Invalid employee ID or email."})
+        refresh = self.get_token(user)
+        return {
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+            "user": {
+                "id": user.pk,
+                "name": user.get_full_name() or user.username,
+                "email": user.email,
+                "role": user.role,
+            },
+        }
+
+    @classmethod
+    def get_token(cls, user):
+        token = RefreshToken.for_user(user)
+        token["role"] = user.role
+        token["name"] = user.get_full_name() or user.username
+        return token
+
+
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
+
+
+class EmployeeSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email")
+    first_name = serializers.CharField(source="user.first_name", required=False, allow_blank=True)
+    last_name = serializers.CharField(source="user.last_name", required=False, allow_blank=True)
+
+    class Meta:
+        model = Employee
+        fields = ("id", "employee_id", "department", "phone", "is_active", "username", "email",
+                  "first_name", "last_name", "is_driver")
+        read_only_fields = ("username",)
+
+    def validate_employee_id(self, value):
+        qs = User.objects.filter(username__iexact=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.user_id)
+        if qs.exists():
+            raise serializers.ValidationError("This employee ID conflicts with an existing username.")
+        return value
+
+    def validate_username(self, value):
+        qs = User.objects.filter(username__iexact=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.user_id)
+        if qs.exists():
+            raise serializers.ValidationError("This username is already in use.")
+        return value
+
+    def validate_email(self, value):
+        qs = User.objects.filter(email__iexact=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.user_id)
+        if qs.exists():
+            raise serializers.ValidationError("This email is already in use.")
+        return value
+
+    @transaction.atomic
+    def create(self, validated_data):
+        user_data = validated_data.pop("user")
+        is_driver = validated_data.get("is_driver", False)
+        user = User(**user_data, username=validated_data["employee_id"],
+                    role=User.Role.DRIVER if is_driver else User.Role.EMPLOYEE)
+        user.set_unusable_password()
+        user.save()
+        employee = Employee.objects.create(user=user, **validated_data)
+        if is_driver:
+            Driver.objects.create(user=user, phone=employee.phone)
+        return employee
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop("user", {})
+        is_driver = validated_data.get("is_driver", instance.is_driver)
+        for field, value in user_data.items():
+            setattr(instance.user, field, value)
+        instance.user.username = validated_data.get("employee_id", instance.employee_id)
+        instance.user.is_active = validated_data.get("is_active", instance.is_active)
+        if instance.user.role != User.Role.ADMIN:  # an admin listed as an employee stays an admin
+            instance.user.role = User.Role.DRIVER if is_driver else User.Role.EMPLOYEE
+        if instance.user.role == User.Role.ADMIN:
+            instance.user.is_active = True  # never lock the admin out from the employee list
+        instance.user.save()
+        employee = super().update(instance, validated_data)
+        driver = Driver.objects.filter(user=instance.user).first()
+        if is_driver and driver is None:
+            Driver.objects.create(user=instance.user, phone=employee.phone, is_active=employee.is_active)
+        elif is_driver and driver is not None:
+            driver.phone = employee.phone
+            driver.is_active = employee.is_active
+            driver.save(update_fields=["phone", "is_active"])
+        elif not is_driver and driver is not None:
+            if driver.trip_assignments.exists():
+                raise serializers.ValidationError({"is_driver": "This employee is assigned as a driver. Reassign the outings before removing driver access."})
+            driver.delete()
+        return employee
+
+
+class DriverSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username")
+    email = serializers.EmailField(source="user.email")
+    first_name = serializers.CharField(source="user.first_name", required=False, allow_blank=True)
+    last_name = serializers.CharField(source="user.last_name", required=False, allow_blank=True)
+
+    class Meta:
+        model = Driver
+        fields = ("id", "phone", "is_active", "username", "email",
+                  "first_name", "last_name")
+
+    def validate_username(self, value):
+        qs = User.objects.filter(username__iexact=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.user_id)
+        if qs.exists():
+            raise serializers.ValidationError("This username is already in use.")
+        return value
+
+    def validate_email(self, value):
+        qs = User.objects.filter(email__iexact=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.user_id)
+        if qs.exists():
+            raise serializers.ValidationError("This email is already in use.")
+        return value
+
+    @transaction.atomic
+    def create(self, validated_data):
+        user_data = validated_data.pop("user")
+        user = User(**user_data, role=User.Role.DRIVER)
+        user.set_unusable_password()
+        user.save()
+        return Driver.objects.create(user=user, **validated_data)
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop("user", {})
+        for field, value in user_data.items():
+            setattr(instance.user, field, value)
+        instance.user.is_active = validated_data.get("is_active", instance.is_active)
+        instance.user.save()
+        return super().update(instance, validated_data)
+
+
+class VehicleSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(max_length=80)
+
+    class Meta:
+        model = Vehicle
+        fields = "__all__"
+        read_only_fields = ("registration_number", "vehicle_type", "seat_capacity", "created_at")
+
+    def create(self, validated_data):
+        registration_number = f"CAR-{uuid.uuid4().hex[:12].upper()}"
+        return Vehicle.objects.create(
+            registration_number=registration_number,
+            vehicle_type="Car",
+            seat_capacity=5,
+            **validated_data,
+        )
+
+
+class OutingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Outing
+        fields = ("id", "name", "date", "destination", "departure_location", "departure_time",
+                  "expected_return_time", "description", "status", "created_at", "updated_at")
+        read_only_fields = ("created_at", "updated_at")
+
+    def validate(self, attrs):
+        departure = attrs.get("departure_time", getattr(self.instance, "departure_time", None))
+        returned = attrs.get("expected_return_time", getattr(self.instance, "expected_return_time", None))
+        if departure and returned and returned <= departure:
+            raise serializers.ValidationError({"expected_return_time": "Must be after departure time."})
+        return attrs
+
+    def create(self, validated_data):
+        return Outing.objects.create(created_by=self.context["request"].user, **validated_data)
+
+
+class OutingVehicleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OutingVehicle
+        fields = ("id", "outing", "vehicle", "driver", "created_at")
+        read_only_fields = ("created_at",)
+
+    def validate(self, attrs):
+        outing = attrs.get("outing", getattr(self.instance, "outing", None))
+        vehicle = attrs.get("vehicle", getattr(self.instance, "vehicle", None))
+        driver = attrs.get("driver", getattr(self.instance, "driver", None))
+        if outing and outing.is_deleted:
+            raise serializers.ValidationError("Cannot assign a car to a deleted outing.")
+        if outing and outing.status in {Outing.Status.CANCELLED, Outing.Status.COMPLETED}:
+            raise serializers.ValidationError("Cars cannot be assigned to cancelled or completed outings.")
+        if vehicle and not vehicle.is_active:
+            raise serializers.ValidationError({"vehicle": "Select an active vehicle."})
+        if driver and not driver.is_active:
+            raise serializers.ValidationError({"driver": "Select an active driver."})
+        return attrs
+
+
+class PassengerAssignmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PassengerAssignment
+        fields = ("id", "outing_vehicle", "employee", "pickup_address", "pickup_latitude",
+                  "pickup_longitude", "pickup_time", "pickup_status", "created_at")
+        read_only_fields = ("created_at",)
+
+    def validate(self, attrs):
+        if self.instance and "employee" in attrs:
+            employee = attrs["employee"]
+            if not employee.is_active or not employee.user.is_active:
+                raise serializers.ValidationError({"employee": "Select an active employee."})
+            duplicate = PassengerAssignment.objects.filter(
+                outing_vehicle__outing=self.instance.outing_vehicle.outing, employee=employee
+            ).exclude(pk=self.instance.pk).exists()
+            if duplicate:
+                raise serializers.ValidationError({"employee": "This employee is already assigned to this outing."})
+        target = attrs.get("outing_vehicle")
+        if self.instance and target and target.pk != self.instance.outing_vehicle_id:
+            if target.outing_id != self.instance.outing_vehicle.outing_id:
+                raise serializers.ValidationError({"outing_vehicle": "Passengers can only be moved to a car in the same outing."})
+            if target.passengers.count() >= target.vehicle.seat_capacity:
+                raise serializers.ValidationError({"outing_vehicle": f"{target.vehicle} has no free seats."})
+        return attrs
+    @transaction.atomic
+    def create(self, validated_data):
+        outing_vehicle = OutingVehicle.objects.select_for_update().select_related("vehicle", "outing").get(
+            pk=validated_data["outing_vehicle"].pk
+        )
+        if outing_vehicle.outing.is_deleted:
+            raise serializers.ValidationError({"outing_vehicle": "This outing has been deleted."})
+        if outing_vehicle.outing.status in {Outing.Status.CANCELLED, Outing.Status.COMPLETED}:
+            raise serializers.ValidationError({"outing_vehicle": "Passengers cannot be assigned to cancelled or completed outings."})
+        employee = validated_data["employee"]
+        if not employee.is_active or not employee.user.is_active:
+            raise serializers.ValidationError({"employee": "Select an active employee."})
+        if outing_vehicle.passengers.filter(employee=employee).exists():
+            raise serializers.ValidationError({"employee": "This employee is already assigned to this vehicle."})
+        if PassengerAssignment.objects.filter(
+            outing_vehicle__outing=outing_vehicle.outing, employee=employee
+        ).exists():
+            raise serializers.ValidationError({"employee": "This employee is already assigned to this outing."})
+        if outing_vehicle.passengers.count() >= outing_vehicle.vehicle.seat_capacity:
+            raise serializers.ValidationError({"outing_vehicle": "This vehicle has reached its passenger capacity."})
+        validated_data["outing_vehicle"] = outing_vehicle
+        return super().create(validated_data)
+
+
+class TripStartSerializer(serializers.Serializer):
+    outing_vehicle = serializers.IntegerField(min_value=1)
+
+    def validate_outing_vehicle(self, value):
+        try:
+            assignment = OutingVehicle.objects.select_related("outing").get(pk=value)
+        except OutingVehicle.DoesNotExist:
+            raise serializers.ValidationError("Vehicle assignment not found.")
+        if assignment.outing.is_deleted:
+            raise serializers.ValidationError("This outing has been deleted.")
+        if assignment.driver.user_id != self.context["request"].user.id:
+            raise serializers.ValidationError("You are not assigned to this vehicle trip.")
+        if not assignment.driver.is_active or not assignment.vehicle.is_active:
+            raise serializers.ValidationError("The assigned driver or vehicle is inactive.")
+        if assignment.outing.status not in {Outing.Status.SCHEDULED, Outing.Status.ACTIVE}:
+            raise serializers.ValidationError("Only a scheduled outing can be started.")
+        return assignment
+
+
+class LocationUpdateSerializer(serializers.Serializer):
+    outing_vehicle = serializers.IntegerField(min_value=1)
+    latitude = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-90, max_value=90)
+    longitude = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-180, max_value=180)
+    accuracy_meters = serializers.FloatField(min_value=0, max_value=10000)
+    recorded_at = serializers.DateTimeField()
+
+    def validate_recorded_at(self, value):
+        now = timezone.now()
+        if value > now + timedelta(minutes=2):
+            raise serializers.ValidationError("Timestamp cannot be in the future.")
+        if value < now - timedelta(minutes=10):
+            raise serializers.ValidationError("Location update is too old; send a current GPS fix.")
+        return value
+
+
+class PickupStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=[
+        (PassengerAssignment.PickupStatus.WAITING, "Waiting"),
+        (PassengerAssignment.PickupStatus.PICKED_UP, "Picked Up"),
+        (PassengerAssignment.PickupStatus.NOT_AVAILABLE, "Not Available"),
+    ])
+
+
+
+
+
+
+

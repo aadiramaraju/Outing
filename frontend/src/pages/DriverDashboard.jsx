@@ -1,0 +1,301 @@
+﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+import { apiRequest, pauseTripOnPageClose } from "../api/client.js";
+import { useAuth } from "../auth/AuthContext.jsx";
+
+const GPS_INTERVAL_MS = 8000;
+// Set when the driver switches location off by hand, so a page refresh keeps it off until next sign-in.
+const MANUAL_OFF_KEY = "outingmate.driverLocationOff";
+
+function getCurrentPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("This browser does not support location sharing."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 20000,
+      maximumAge: 0,
+    });
+  });
+}
+
+function geolocationMessage(error) {
+  if (error?.code === 1) {
+    if (!window.isSecureContext) return "Your phone blocks location on this test link (it is not https). Live location will work on the secure https address of OutingMate.";
+    return "Location permission is off. On iPhone: Settings → Privacy & Security → Location Services → your browser → While Using. On Android: tap the lock icon in the address bar → Permissions → Location. Then switch Live location on again.";
+  }
+  if (error?.code === 2) return "Your device could not determine its location. Move to an open area and try again.";
+  if (error?.code === 3) return "Finding your location took too long. Check GPS and try again.";
+  return error?.message || "Location sharing could not start.";
+}
+
+function formatTime(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+export default function DriverDashboard() {
+  const { user, signOut } = useAuth();
+  const [trips, setTrips] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [workingTrip, setWorkingTrip] = useState(null);
+  const [workingPickup, setWorkingPickup] = useState(null);
+  const [sharingTrip, setSharingTrip] = useState(null);
+  const [gpsError, setGpsError] = useState("");
+  const [pageError, setPageError] = useState("");
+  const [lastSentAt, setLastSentAt] = useState(null);
+  const watchIdRef = useRef(null);
+  const intervalIdRef = useRef(null);
+  const latestPositionRef = useRef(null);
+  const sendingRef = useRef(false);
+  const autoStartAttemptedRef = useRef(false);
+
+  const loadTrips = useCallback(async () => {
+    setLoading(true);
+    setPageError("");
+    try {
+      const result = await apiRequest("/assignments/my-outing/");
+      setTrips(result);
+    } catch (error) {
+      setPageError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadTrips(); }, [loadTrips]);
+
+  const stopBrowserWatcher = useCallback(() => {
+    if (watchIdRef.current !== null) navigator.geolocation?.clearWatch(watchIdRef.current);
+    if (intervalIdRef.current !== null) window.clearInterval(intervalIdRef.current);
+    watchIdRef.current = null;
+    intervalIdRef.current = null;
+    latestPositionRef.current = null;
+    sendingRef.current = false;
+  }, []);
+
+  useEffect(() => () => stopBrowserWatcher(), [stopBrowserWatcher]);
+
+  // Closing or leaving the page stops live sharing; signing in again restarts it.
+  useEffect(() => {
+    if (!sharingTrip) return undefined;
+    const onPageHide = () => pauseTripOnPageClose(sharingTrip);
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, [sharingTrip]);
+
+  const sendPosition = useCallback(async (outingVehicleId, position) => {
+    if (!position || sendingRef.current) return;
+    sendingRef.current = true;
+    try {
+      await apiRequest("/tracking/location/", {
+        method: "POST",
+        body: JSON.stringify({
+          outing_vehicle: outingVehicleId,
+          latitude: position.coords.latitude.toFixed(6),
+          longitude: position.coords.longitude.toFixed(6),
+          accuracy_meters: position.coords.accuracy,
+          recorded_at: new Date(position.timestamp).toISOString(),
+        }),
+      });
+      setLastSentAt(new Date());
+      setGpsError("");
+    } catch (error) {
+      setGpsError(error.message || "The latest GPS update could not be sent.");
+    } finally {
+      sendingRef.current = false;
+    }
+  }, []);
+
+  const beginBrowserWatcher = useCallback((outingVehicleId, firstPosition) => {
+    latestPositionRef.current = firstPosition;
+    setSharingTrip(outingVehicleId);
+    setLastSentAt(new Date());
+    setGpsError("");
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => { latestPositionRef.current = position; },
+      (error) => { setGpsError(geolocationMessage(error)); },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 },
+    );
+    intervalIdRef.current = window.setInterval(() => {
+      sendPosition(outingVehicleId, latestPositionRef.current);
+    }, GPS_INTERVAL_MS);
+  }, [sendPosition]);
+
+  async function startTrip(trip) {
+    setWorkingTrip(trip.outing_vehicle_id);
+    setGpsError("");
+    try {
+      // This GPS request runs only after the driver presses Start Trip.
+      const firstPosition = await getCurrentPosition();
+      await apiRequest("/tracking/start/", {
+        method: "POST",
+        body: JSON.stringify({ outing_vehicle: trip.outing_vehicle_id }),
+      });
+      await sendPosition(trip.outing_vehicle_id, firstPosition);
+      beginBrowserWatcher(trip.outing_vehicle_id, firstPosition);
+      setTrips((current) => current.map((item) => item.outing_vehicle_id === trip.outing_vehicle_id
+        ? { ...item, trip_status: "active" } : item));
+    } catch (error) {
+      setGpsError(error?.code ? geolocationMessage(error) : error.message);
+    } finally {
+      setWorkingTrip(null);
+    }
+  }
+
+  useEffect(() => {
+    if (loading || autoStartAttemptedRef.current || user?.role !== "driver" || sessionStorage.getItem(MANUAL_OFF_KEY)) return;
+    const activeTrips = trips.filter((trip) => trip.trip_status === "active");
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+    // On sign-in, share location for the driver's nearest upcoming trip (today first).
+    const upcoming = trips.filter((trip) => trip.outing.date >= today
+      && ["scheduled", "active"].includes(trip.outing.status)
+      && ["not_started", "stopped"].includes(trip.trip_status));
+    const nextDate = upcoming.map((trip) => trip.outing.date).sort()[0];
+    const candidates = activeTrips.length ? activeTrips : upcoming.filter((trip) => trip.outing.date === nextDate);
+    if (!candidates.length) return;
+    if (candidates.length > 1) {
+      setGpsError("You have more than one trip on the same day. Choose the car you are driving and start that trip.");
+      return;
+    }
+    autoStartAttemptedRef.current = true;
+    startTrip(candidates[0]);
+  }, [loading, trips, user?.role]);
+
+  async function turnOff(trip) {
+    setWorkingTrip(trip.outing_vehicle_id);
+    setGpsError("");
+    stopBrowserWatcher();
+    setSharingTrip(null);
+    sessionStorage.setItem(MANUAL_OFF_KEY, "1");
+    try {
+      await apiRequest("/tracking/pause/", {
+        method: "POST",
+        body: JSON.stringify({ outing_vehicle: trip.outing_vehicle_id }),
+      });
+      setTrips((current) => current.map((item) => item.outing_vehicle_id === trip.outing_vehicle_id
+        ? { ...item, trip_status: "not_started" } : item));
+    } catch (error) {
+      setGpsError(error.message || "Location sharing could not be turned off.");
+    } finally {
+      setWorkingTrip(null);
+    }
+  }
+
+  function turnOn(trip) {
+    sessionStorage.removeItem(MANUAL_OFF_KEY);
+    startTrip(trip);
+  }
+
+  async function handleSignOut() {
+    stopBrowserWatcher();
+    sessionStorage.removeItem(MANUAL_OFF_KEY);
+    setSharingTrip(null);
+    await signOut();
+  }
+
+  async function updatePickup(trip, passenger, status) {
+    setWorkingPickup(passenger.pickup_id);
+    setGpsError("");
+    try {
+      const result = await apiRequest(`/pickups/${passenger.pickup_id}/status/`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setTrips((current) => current.map((item) => item.outing_vehicle_id !== trip.outing_vehicle_id ? item : {
+        ...item,
+        passengers: item.passengers.map((row) => row.pickup_id === passenger.pickup_id
+          ? { ...row, pickup_status: result.pickup_status } : row),
+      }));
+    } catch (error) {
+      setGpsError(error.message || "Pickup status could not be updated.");
+    } finally {
+      setWorkingPickup(null);
+    }
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="app-topbar">
+        <Link className="brand" to="/"><span className="brand-mark">O</span><span>outingmate</span></Link>
+        <div className="topbar-user">
+          <span className="avatar">{user.name?.slice(0, 1).toUpperCase()}</span>
+          <span className="user-name">{user.name}</span>
+          <button className="text-button" onClick={handleSignOut}>Sign out</button>
+        </div>
+      </header>
+
+      <section className="dashboard-wrap driver-wrap">
+        <h1 className="driver-page-title">Your trip details</h1>
+
+        {pageError && <div className="notice notice-error" role="alert">{pageError}</div>}
+        {gpsError && <div className="notice notice-error driver-gps-error" role="alert">{gpsError}</div>}
+
+        {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your assigned trips…</p></section>
+          : trips.length === 0 ? <section className="empty-panel"><div className="empty-icon">↗︎</div>
+            <span className="eyebrow">NO TRIP ASSIGNED</span><h2>Your assigned trip will appear here.</h2>
+            <p>Once an outing and car are assigned to you, its schedule and passenger pickup instructions will appear here.</p></section>
+            : <div className="driver-trip-list">{trips.map((trip) => {
+              const isSharing = sharingTrip === trip.outing_vehicle_id;
+              const isActive = trip.trip_status === "active";
+                            const activeElsewhere = trips.some((item) => item.trip_status === "active" && item.outing_vehicle_id !== trip.outing_vehicle_id);
+              const busy = workingTrip === trip.outing_vehicle_id;
+              return <article className="driver-trip-card" key={trip.outing_vehicle_id}>
+                <div className="trip-card-head">
+                  <div><span className="eyebrow">{trip.outing.date}{trip.outing.departure_time ? ` · ${formatTime(trip.outing.departure_time)}` : ""}</span><h2>{trip.outing.name}</h2></div>
+                  <div className={`location-switch-card head-switch${isSharing ? " is-on" : ""}`}>
+                    <div className="location-switch-text">
+                      <strong>Live location</strong>
+                      <small>{busy ? "Getting your location…" : isSharing ? (lastSentAt ? `On · ${formatTime(lastSentAt)}` : "On") : activeElsewhere ? "On for your other car" : "Off"}</small>
+                    </div>
+                    <button type="button" role="switch" aria-checked={isSharing} aria-label="Live location"
+                      className={`location-switch${isSharing ? " is-on" : ""}`} disabled={busy || (activeElsewhere && !isSharing)}
+                      onClick={() => (isSharing ? turnOff(trip) : turnOn(trip))}>
+                      <span className="location-switch-knob">{busy ? <span className="spinner" /> : null}</span>
+                      <span className="location-switch-label">{isSharing ? "ON" : "OFF"}</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="driver-trip-grid">
+                  <section className="driver-trip-main">
+                    {trip.outing.destination && <div className="destination-block"><span className="trip-route-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><small>DESTINATION</small><strong>{trip.outing.destination}</strong></div></div>}
+                    <div className="driver-info-grid">
+                      <div><small>CAR</small><strong>{trip.vehicle.name}</strong></div>
+                      <div><small>PASSENGERS</small><strong>{trip.passengers.length}</strong></div>
+                      {(trip.outing.departure_location || trip.outing.departure_time) && <div><small>DEPARTURE FROM</small><strong>{trip.outing.departure_location || "—"}</strong>{trip.outing.departure_time && <span>{formatTime(trip.outing.departure_time)}</span>}</div>}
+                      {trip.outing.expected_return_time && <div><small>EXPECTED RETURN</small><strong>{formatTime(trip.outing.expected_return_time)}</strong></div>}
+                    </div>
+
+                    <div className="passenger-section">
+                      <div className="section-heading"><h3>Passenger pickups</h3><span>{trip.passengers.length} {trip.passengers.length === 1 ? "passenger" : "passengers"}</span></div>
+                      {trip.passengers.length ? <div className="pickup-list">{trip.passengers.map((passenger, index) => <div className="pickup-row" key={`${passenger.name}-${index}`}>
+                        <span className="pickup-index">{index + 1}</span>
+                        <div className="pickup-person"><strong>{passenger.name}</strong><span>{passenger.pickup_address || "No pickup point set"}</span></div>
+                        {passenger.pickup_time && <div className="pickup-time"><small>PICKUP</small><strong>{formatTime(passenger.pickup_time)}</strong></div>}
+                        <div className="pickup-state">
+                          <div className="pickup-segment" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
+                            {[["waiting", "Waiting"], ["picked_up", "Picked up"], ["not_available", "Not available"]].map(([value, label]) =>
+                              <button key={value} type="button" role="radio" aria-checked={passenger.pickup_status === value}
+                                className={`seg-${value}${passenger.pickup_status === value ? " is-selected" : ""}`}
+                                disabled={workingPickup === passenger.pickup_id}
+                                onClick={() => passenger.pickup_status !== value && updatePickup(trip, passenger, value)}>{label}</button>)}
+                          </div>
+                        </div>
+                      </div>)}</div> : <p className="no-passengers">No passengers assigned yet.</p>}
+                    </div>
+                    <p className="gps-note">Keep OutingMate open while driving for steady GPS updates.</p>
+                  </section>
+
+                </div>
+              </article>;
+            })}</div>}
+      </section>
+    </main>
+  );
+}
+

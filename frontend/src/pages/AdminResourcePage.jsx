@@ -1,0 +1,161 @@
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router";
+import { apiRequest } from "../api/client.js";
+import SearchSelect from "../components/SearchSelect.jsx";
+
+const configs = {
+  employees: {
+    title: "Employees", singular: "employee", endpoint: "/employees/", action: "Deactivate", past: "deactivated",
+    fields: [
+      { name: "employee_id", label: "Employee ID", required: true },
+      { name: "first_name", label: "First name", required: true }, { name: "last_name", label: "Last name", required: true },
+      { name: "email", label: "Company email", type: "email", required: true },
+      { name: "department", label: "Department" }, { name: "phone", label: "Phone" },
+      { name: "is_active", label: "Active employee", type: "checkbox", defaultValue: true },
+      { name: "is_driver", label: "Can drive a company car", type: "checkbox", defaultValue: false },
+    ],
+    columns: [{ key: "employee_id", label: "EMPLOYEE ID" }, { key: "name", label: "NAME" }, { key: "department", label: "DEPARTMENT" }, { key: "email", label: "EMAIL" }, { key: "is_driver", label: "CAN DRIVE", type: "boolean" }, { key: "is_active", label: "STATUS", type: "active" }],
+    map: (item) => ({ ...item, name: [item.first_name, item.last_name].filter(Boolean).join(" ") || item.username }),
+  },
+  vehicles: {
+    title: "Cars", singular: "car", endpoint: "/vehicles/", action: "Deactivate", past: "deactivated",
+    fields: [
+      { name: "name", label: "Car name", required: true },
+    ],
+    columns: [{ key: "name", label: "CAR NAME" }, { key: "is_active", label: "STATUS", type: "active" }],
+    map: (item) => item,
+  },
+  outings: {
+    title: "Outings", singular: "outing", endpoint: "/outings/", action: "Delete outing", past: "deleted",
+    fields: [
+      { name: "name", label: "Outing name", required: true }, { name: "date", label: "Outing date", type: "date", required: true },
+    ],
+    columns: [{ key: "name", label: "OUTING" }, { key: "date", label: "DATE" }, { key: "status", label: "STATUS", type: "status" }],
+    map: (item) => item,
+  },
+};
+
+function toInputValue(field, value) {
+  if (field.type === "datetime-local" && value) {
+    const date = new Date(value);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 16);
+  }
+  if (field.type === "checkbox") return Boolean(value);
+  return value ?? field.defaultValue ?? "";
+}
+
+function displayValue(item, column) {
+  const value = item[column.key];
+  if (column.type === "boolean") return value ? "Yes" : "No";
+  if (column.type === "active") return <span className={`admin-status ${value ? "admin-status-active" : "admin-status-inactive"}`}>{value ? "Active" : "Inactive"}</span>;
+  if (column.type === "status") return <span className={`admin-status admin-status-${value}`}>{value?.replaceAll("_", " ")}</span>;
+  return value || "—";
+}
+
+export default function AdminResourcePage() {
+  const { resource } = useParams();
+  const config = configs[resource];
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [values, setValues] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const loadItems = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try { setItems((await apiRequest(config.endpoint)).map(config.map)); }
+    catch (requestError) { setError(requestError.message || `${config.title} could not be loaded.`); }
+    finally { setLoading(false); }
+  }, [config]);
+
+  useEffect(() => { loadItems(); }, [loadItems]);
+  const formTitle = useMemo(() => editing ? `Edit ${config.singular}` : `Add ${config.singular}`, [editing, config]);
+
+  function beginCreate() {
+    setEditing(null);
+    setValues(Object.fromEntries(config.fields.map((field) => [field.name, field.defaultValue ?? (field.type === "checkbox" ? false : "")])));
+    setFormOpen(true); setError(""); setNotice("");
+  }
+
+  function beginEdit(item) {
+    setEditing(item);
+    setValues(Object.fromEntries(config.fields.map((field) => [field.name, toInputValue(field, item[field.name])])));
+    setFormOpen(true); setError(""); setNotice("");
+  }
+
+  async function save(event) {
+    event.preventDefault(); setSaving(true); setError("");
+    try {
+      const payload = {};
+      config.fields.forEach((field) => {
+        const value = values[field.name];
+        if (field.type === "checkbox") payload[field.name] = Boolean(value);
+        else if (field.type === "number") payload[field.name] = value === "" ? "" : Number(value);
+        else payload[field.name] = value;
+      });
+      await apiRequest(editing ? `${config.endpoint}${editing.id}/` : config.endpoint, {
+        method: editing ? "PATCH" : "POST", body: JSON.stringify(payload),
+      });
+      setFormOpen(false); setNotice(`${config.singular[0].toUpperCase()}${config.singular.slice(1)} ${editing ? "updated" : "created"}.`);
+      await loadItems();
+    } catch (requestError) { setError(requestError.message || "Please review the form and try again."); }
+    finally { setSaving(false); }
+  }
+
+  async function deactivate(item) {
+    const identity = item.name || item.registration_number || item.employee_id || item.username;
+    if (!window.confirm(`Are you sure you want to ${config.action.toLowerCase()} “${identity}”?`)) return;
+    setError("");
+    try {
+      await apiRequest(`${config.endpoint}${item.id}/`, { method: "DELETE" });
+      setNotice(`${config.singular[0].toUpperCase()}${config.singular.slice(1)} ${config.past}.`);
+      await loadItems();
+    } catch (requestError) { setError(requestError.message || `This ${config.singular} could not be updated.`); }
+  }
+
+  if (!config) return <div className="admin-page"><Link to="/admin">Return to admin dashboard</Link></div>;
+
+  return <div className="admin-page">
+    <div className="admin-page-heading"><div><span className="eyebrow">DIRECTORY</span><h1>{config.title}</h1><p>Manage your company {config.title.toLowerCase()} and their details.</p></div>
+      <button className="admin-primary-link" onClick={beginCreate}>+ Add {config.singular}</button></div>
+    {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+    {error && <div className="notice notice-error admin-error" role="alert">{error}</div>}
+    {formOpen && <section className="admin-panel admin-form-panel">
+      <div className="admin-panel-head"><div><span className="eyebrow">{editing ? "UPDATE DETAILS" : "NEW RECORD"}</span><h2>{formTitle}</h2></div>
+        <button className="panel-close" onClick={() => setFormOpen(false)} aria-label="Close form">×</button></div>
+      <form className="resource-form" onSubmit={save}>
+        {config.fields.map((field) => { const Wrapper = field.type === "select" ? "div" : "label"; return <Wrapper className={`resource-field${field.full ? " field-full" : ""}`} key={field.name}>
+          {field.type === "checkbox" ? <span className="checkbox-label"><input type="checkbox" checked={Boolean(values[field.name])}
+            onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.checked }))} />{field.label}</span> : <>
+            <span>{field.label}{(field.required || (!editing && field.requiredOnCreate)) && <b> *</b>}</span>
+            {field.type === "select" ? <SearchSelect value={values[field.name] ?? field.defaultValue ?? ""}
+              onChange={(value) => setValues((current) => ({ ...current, [field.name]: value }))} placeholder={`Choose ${field.label.toLowerCase()}`}
+              options={field.options.map((option) => ({ value: option, label: option[0].toUpperCase() + option.slice(1).replaceAll("_", " ") }))} />
+              : field.type === "textarea" ? <textarea rows="3" value={values[field.name] || ""}
+                onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} />
+                : <input type={field.type || "text"} min={field.min} required={field.required || (!editing && field.requiredOnCreate)}
+                  value={values[field.name] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} />}
+          </>}
+        </Wrapper>; })}
+        <div className="resource-form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>Cancel</button>
+          <button className="admin-primary-link" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : `Create ${config.singular}`}</button></div>
+      </form>
+    </section>}
+    <section className="admin-panel resource-table-panel"><div className="admin-panel-head"><div><span className="eyebrow">{items.length} RECORDS</span><h2>{config.title} list</h2></div>
+      <button className="refresh-button" onClick={loadItems} disabled={loading}>↻ Refresh</button></div>
+      {loading ? <div className="admin-table-empty">Loading {config.title.toLowerCase()}…</div> : items.length ? <div className="admin-table-wrap"><table className="admin-table">
+        <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
+        <tbody>{items.map((item) => <tr key={item.id}>{config.columns.map((column) => <td key={column.key} className={["name", "registration_number", "employee_id"].includes(column.key) ? "table-primary" : ""}>{displayValue(item, column)}</td>)}
+          <td><div className="table-actions"><button onClick={() => beginEdit(item)}>Edit</button>{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</div></td>
+        </tr>)}</tbody>
+      </table></div> : <div className="admin-table-empty"><span>No {config.title.toLowerCase()} found.</span><button onClick={beginCreate}>Add the first {config.singular}</button></div>}
+    </section>
+  </div>;
+}
+
+

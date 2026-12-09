@@ -1,0 +1,143 @@
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
+import { apiRequest, getStoredSession } from "../api/client.js";
+import { useAuth } from "../auth/AuthContext.jsx";
+import "../employee.css";
+
+const WS_PROTOCOL = window.location.protocol === "https:" ? "wss" : "ws";
+const WS_BASE_URL = (import.meta.env.VITE_WS_BASE_URL || `${WS_PROTOCOL}://${window.location.hostname}:8001/ws`).replace(/\/$/, "");
+
+// Soft pastel initials so each person is easy to tell apart.
+const PASTELS = [["#cdeadf", "#1d6b55"], ["#d6e2f7", "#2f4f8c"], ["#f6dcc8", "#8f4f1f"], ["#e4d8f4", "#5b3d8a"], ["#f6d9e1", "#8f3a55"], ["#dcebcb", "#456b1f"]];
+function pastel(name = "") {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
+  const [background, color] = PASTELS[hash % PASTELS.length];
+  return { background, color };
+}
+
+function timeLabel(value) {
+  return value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—";
+}
+
+export default function EmployeeDashboard() {
+  const { user, signOut } = useAuth();
+  const [trips, setTrips] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [connectedOutings, setConnectedOutings] = useState(new Set());
+
+  const loadTrips = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try { setTrips(await apiRequest("/assignments/my-outing/")); }
+    catch (requestError) { setError(requestError.message || "Your outing details could not be loaded."); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { loadTrips(); }, [loadTrips]);
+  const outingKey = useMemo(() => [...new Set(trips.map((trip) => trip.outing.id))].sort((a, b) => a - b).join(","), [trips]);
+
+  useEffect(() => {
+    const ids = outingKey ? outingKey.split(",").map(Number) : [];
+    if (!ids.length) return undefined;
+    let mounted = true;
+    const sockets = new Set();
+    const reconnects = new Set();
+    const connected = new Set();
+
+    const connect = (outingId) => {
+      if (!mounted) return;
+      const session = getStoredSession();
+      if (!session?.access) return;
+      const socket = new WebSocket(`${WS_BASE_URL}/outings/${outingId}/?access_token=${encodeURIComponent(session.access)}`);
+      sockets.add(socket);
+      socket.onopen = () => { connected.add(outingId); setConnectedOutings(new Set(connected)); };
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "pickup" && data.pickup) {
+            const { pickup_id: pickupId, pickup_status: pickupStatus } = data.pickup;
+            setTrips((current) => current.map((trip) => ({
+              ...trip,
+              my_pickup: trip.my_pickup?.pickup_id === pickupId ? { ...trip.my_pickup, pickup_status: pickupStatus } : trip.my_pickup,
+              passengers: trip.passengers.map((row) => row.pickup_id === pickupId ? { ...row, pickup_status: pickupStatus } : row),
+            })));
+            return;
+          }
+          const updates = data.type === "initial_locations" ? data.locations : data.type === "location" ? [data.location] : [];
+          if (!updates.length) return;
+          setTrips((current) => current.map((trip) => {
+            const update = updates.find((row) => row.outing_vehicle === trip.outing_vehicle_id);
+            return update ? { ...trip, trip_status: update.status, latest_location: update.location } : trip;
+          }));
+        } catch { /* Ignore invalid frames and keep the connection open. */ }
+      };
+      socket.onclose = () => {
+        sockets.delete(socket);
+        connected.delete(outingId);
+        if (!mounted) return;
+        setConnectedOutings(new Set(connected));
+        const timer = window.setTimeout(async () => {
+          reconnects.delete(timer);
+          try { await apiRequest("/tracking/latest/"); }
+          catch { return; }
+          if (mounted) connect(outingId);
+        }, 2500);
+        reconnects.add(timer);
+      };
+      socket.onerror = () => socket.close();
+    };
+
+    ids.forEach(connect);
+    return () => {
+      mounted = false;
+      reconnects.forEach((timer) => window.clearTimeout(timer));
+      sockets.forEach((socket) => socket.close());
+      connected.clear();
+      setConnectedOutings(new Set());
+    };
+  }, [outingKey]);
+
+  return <main className="app-shell">
+    <header className="app-topbar"><Link className="brand" to="/employee"><span className="brand-mark">O</span><span>outingmate</span></Link>
+      <div className="topbar-user"><span className="avatar">{user.name?.slice(0, 1).toUpperCase()}</span><span className="user-name">{user.name}</span>
+        <button className="text-button" onClick={signOut}>Sign out</button></div></header>
+    <section className="dashboard-wrap employee-wrap">
+      <h1 className="driver-page-title">Your trip details</h1>
+      {error && <div className="notice notice-error employee-error" role="alert">{error}</div>}
+      {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your outing…</p></section> : trips.length ? <div className="employee-trip-list">
+        {trips.map((trip) => <article className="employee-trip-card" key={trip.outing.id}>
+          <div className="employee-trip-head"><div><span className="eyebrow">{trip.outing.date}{trip.outing.departure_time ? ` · DEPARTURE ${new Date(trip.outing.departure_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</span>
+            <h2>{trip.outing.name}</h2>{trip.outing.destination && <p>{trip.outing.destination}</p>}</div>
+            <div className="employee-trip-status">
+              {trip.trip_status === "active"
+                ? <Link className="map-shortcut is-live" to="/employee/map"><i className="live-dot" />Live location <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>
+                : <span className="map-shortcut is-disabled" aria-disabled="true" title="Available when your driver turns on live location">Live location off</span>}</div>
+          </div>
+          <div className="employee-trip-columns">
+            <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
+              <div className="employee-section-title pickup-location-row"><span className="employee-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><span className="eyebrow">YOUR PICKUP</span>{trip.my_pickup ? <address>{trip.my_pickup.pickup_address || "Pickup point not set yet"}</address> : <p className="pickup-missing">Your pickup location hasn’t been added yet. Please check with your outing admin.</p>}</div></div>
+              {trip.my_pickup && <div className={`employee-pickup-footer${trip.my_pickup.pickup_time ? "" : " no-time"}`}>{trip.my_pickup.pickup_time && <div><small>PICKUP TIME</small><strong>{timeLabel(trip.my_pickup.pickup_time)}</strong></div>}
+                  <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span></div>}
+            </section>
+            <section className="employee-trip-details"><div className="employee-section-title"><span className="employee-section-icon vehicle-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 16v-4.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.7" r="1" fill="currentColor" /><circle cx="16" cy="13.7" r="1" fill="currentColor" /></svg></span><div><span className="eyebrow">YOUR RIDE</span><h3>{trip.vehicle.name}</h3></div></div>
+              
+              <div className="employee-driver"><span className="driver-avatar">{trip.driver.name?.slice(0, 1).toUpperCase()}</span><div><small>DRIVING THE VEHICLE</small><strong>{trip.driver.name}</strong>
+                {trip.driver.phone && <a href={`tel:${trip.driver.phone}`}>{trip.driver.phone}</a>}</div></div>
+            </section>
+          </div>
+          <section className="fellow-passengers"><div className="employee-section-title"><span className="eyebrow">TRAVELLING WITH YOU</span><span className="passenger-count">{trip.passengers.length + 1}</span></div>
+            <div className="fellow-list"><span className="fellow-chip fellow-driver"><i>{trip.driver.name?.slice(0, 1).toUpperCase()}</i>{trip.driver.name}<b>DRIVING</b></span>{trip.passengers.map((passenger, index) => <span className={`fellow-chip${passenger.is_self ? " fellow-self" : ""}`} key={`${passenger.name}-${index}`}>
+              <i style={passenger.is_self ? undefined : pastel(passenger.name)}>{passenger.name?.slice(0, 1).toUpperCase()}</i>{passenger.name}{passenger.is_self && <b>YOU</b>}</span>)}</div>
+          </section>
+          <div className="employee-live-footer"><span className={trip.trip_status === "active" ? "live-dot" : ""} />
+            {trip.trip_status === "active" ? (trip.latest_location ? `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}` : "Your driver is live. Waiting for the first location…") : "Your driver isn’t sharing location right now. It appears when they sign in."}</div>
+        </article>)}
+      </div> : <section className="empty-panel"><div className="empty-icon">↗︎</div><span className="eyebrow">NO TRIP ASSIGNED</span>
+        <h2>Your outing details will appear here.</h2><p>When your admin assigns you to an outing, you’ll find your pickup and ride details here.</p></section>}
+    </section>
+  </main>;
+}
+
+

@@ -1,0 +1,36 @@
+.ss{position:relative;width:100%;font-family:"DM Sans",sans-serif}
+.ss-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:40px;padding:7px 10px 7px 12px;border:1px solid #dce2e8;border-radius:8px;background:#fff;color:#334254;text-align:left;font-size:11px;font-weight:500;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.ss-trigger:hover:not(:disabled){border-color:#c5d0d8}
+.ss-trigger:focus-visible,.ss-open .ss-trigger{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1);outline:none}
+.ss-trigger:disabled{background:#f6f8f9;color:#8995a2;cursor:not-allowed}
+.ss-invalid .ss-trigger{border-color:#e0a59d}
+.ss-value,.ss-placeholder{display:flex;align-items:baseline;gap:7px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ss-value small{overflow:hidden;color:#8b97a4;font-size:10px;font-weight:400;text-overflow:ellipsis}
+.ss-placeholder{color:#97a2ae}
+.ss-chevron{flex:none;width:16px;height:16px;color:#7d8996;transition:transform .15s}
+.ss-open .ss-chevron{transform:rotate(180deg);color:#178075}
+.ss-menu{position:absolute;z-index:60;top:calc(100% + 6px);left:0;right:0;min-width:240px;overflow:hidden;border:1px solid #e1e7ec;border-radius:10px;background:#fff;box-shadow:0 14px 34px rgba(25,40,55,.14),0 2px 6px rgba(25,40,55,.06);animation:ss-in .12s ease-out}
+@keyframes ss-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.ss-search{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid #eef1f4;color:#8a96a2}
+.ss-search svg{flex:none;width:15px;height:15px}
+.ss-search input{flex:1;min-width:0;border:0;outline:none;background:none;color:#2f3e4e;font-size:11px}
+.ss-search input::placeholder{color:#a2acb7}
+.ss-options{max-height:250px;margin:0;padding:5px;overflow-y:auto;list-style:none}
+.ss-option{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 9px;border-radius:7px;color:#3a4859;cursor:pointer}
+.ss-option>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ss-option strong{overflow:hidden;font-size:11px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+.ss-option small{overflow:hidden;color:#8a96a3;font-size:9.5px;white-space:nowrap;text-overflow:ellipsis}
+.ss-option svg{flex:none;width:15px;height:15px;color:#148075}
+.ss-active{background:#f0f7f5}
+.ss-selected strong{color:#127a70}
+.ss-option-disabled{opacity:.45;cursor:not-allowed}
+.ss-empty{padding:14px 10px;color:#8a96a3;font-size:11px;text-align:center}
+/* let dropdown menus escape panels that clip their content */
+.admin-panel:has(.ss-open){overflow:visible}
+/* multi-select */
+.ss-check-option{justify-content:flex-start}
+.ss-checkbox{display:grid;flex:none;place-items:center;width:17px;height:17px;border:1.5px solid #c9d3db;border-radius:5px;background:#fff;color:#fff;transition:background .12s,border-color .12s}
+.ss-checkbox.is-checked{border-color:#148075;background:#148075}
+.ss-option .ss-checkbox svg{width:13px;height:13px;color:#fff}
+.ss-multi-foot{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;border-top:1px solid #eef1f4;color:#7d8996;font-size:10.5px}
+.ss-multi-foot button{padding:5px 12px;border:0;border-radius:7px;background:#107f75;color:#fff;font-size:10.5px;font-weight:700}

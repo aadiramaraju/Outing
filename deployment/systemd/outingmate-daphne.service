@@ -1,0 +1,18 @@
+[Unit]
+Description=OutingMate Django Channels ASGI server
+After=network.target mysql.service redis-server.service
+
+[Service]
+Type=simple
+User=outingmate
+Group=outingmate
+WorkingDirectory=/srv/outingmate/backend
+EnvironmentFile=/etc/outingmate/backend.env
+ExecStart=/srv/outingmate/backend/.venv/bin/daphne --bind 127.0.0.1 --port 8001 --proxy-headers --access-log /dev/null config.asgi:application
+Restart=on-failure
+RestartSec=5
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

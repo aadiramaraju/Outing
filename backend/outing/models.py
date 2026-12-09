@@ -1,0 +1,185 @@
+﻿from django.conf import settings
+from django.contrib.auth.models import AbstractUser, UserManager
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+
+
+class OutingUserManager(UserManager):
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
+        extra_fields.setdefault("role", "admin")
+        return super().create_superuser(username, email, password, **extra_fields)
+
+
+class User(AbstractUser):
+    class Role(models.TextChoices):
+        ADMIN = "admin", "Admin"
+        DRIVER = "driver", "Driver"
+        EMPLOYEE = "employee", "Employee"
+
+    role = models.CharField(max_length=12, choices=Role.choices, default=Role.EMPLOYEE, db_index=True)
+    email = models.EmailField(unique=True)
+    objects = OutingUserManager()
+
+    def __str__(self):
+        return self.get_full_name() or self.username
+
+
+class Employee(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="employee_profile")
+    employee_id = models.CharField(max_length=40, unique=True)
+    department = models.CharField(max_length=100, blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    is_active = models.BooleanField(default=True)
+    is_driver = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"{self.employee_id} â€” {self.user.get_full_name()}"
+
+
+class Driver(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="driver_profile")
+    license_number = models.CharField(max_length=80, unique=True, null=True, blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.username
+
+
+class Vehicle(models.Model):
+    registration_number = models.CharField(max_length=24, unique=True)
+    name = models.CharField(max_length=80, blank=True)
+    vehicle_type = models.CharField(max_length=60)
+    seat_capacity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name or self.registration_number
+
+
+class Outing(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SCHEDULED = "scheduled", "Scheduled"
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    name = models.CharField(max_length=160)
+    date = models.DateField(db_index=True)
+    destination = models.CharField(max_length=255, blank=True)
+    departure_location = models.CharField(max_length=255, blank=True)
+    departure_time = models.DateTimeField(null=True, blank=True)
+    expected_return_time = models.DateTimeField(null=True, blank=True)
+    description = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.SCHEDULED, db_index=True)
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_outings")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name
+
+
+class OutingVehicle(models.Model):
+    outing = models.ForeignKey(Outing, on_delete=models.CASCADE, related_name="outing_vehicles")
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.PROTECT, related_name="outing_assignments")
+    driver = models.ForeignKey(Driver, on_delete=models.PROTECT, related_name="trip_assignments")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["outing", "vehicle"], name="unique_vehicle_per_outing"),
+            models.UniqueConstraint(fields=["outing", "driver"], name="unique_driver_per_outing"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.pk and self.passengers.count() > self.vehicle.seat_capacity:
+            raise ValidationError("This vehicle already has more passengers than its seat capacity.")
+
+
+class PassengerAssignment(models.Model):
+    class PickupStatus(models.TextChoices):
+        WAITING = "waiting", "Waiting"
+        PICKED_UP = "picked_up", "Picked Up"
+        NOT_AVAILABLE = "not_available", "Not Available"
+
+    outing_vehicle = models.ForeignKey(OutingVehicle, on_delete=models.CASCADE, related_name="passengers")
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="outing_assignments")
+    pickup_address = models.CharField(max_length=500, blank=True)
+    pickup_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    pickup_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    pickup_time = models.DateTimeField(null=True, blank=True)
+    pickup_status = models.CharField(max_length=16, choices=PickupStatus.choices, default=PickupStatus.WAITING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["outing_vehicle", "employee"], name="unique_employee_per_vehicle_trip"),
+        ]
+        indexes = [models.Index(fields=["employee", "pickup_status"])]
+
+    def clean(self):
+        super().clean()
+        if not self.outing_vehicle_id or not self.employee_id:
+            return
+        outing_id = self.outing_vehicle.outing_id
+        duplicate = PassengerAssignment.objects.filter(
+            outing_vehicle__outing_id=outing_id, employee_id=self.employee_id
+        ).exclude(pk=self.pk)
+        if duplicate.exists():
+            raise ValidationError({"employee": "This employee is already assigned to a vehicle for this outing."})
+        others = self.outing_vehicle.passengers.exclude(pk=self.pk).count()
+        if others >= self.outing_vehicle.vehicle.seat_capacity:
+            raise ValidationError({"outing_vehicle": "This vehicle has reached its passenger capacity."})
+
+
+class TripTracking(models.Model):
+    class Status(models.TextChoices):
+        NOT_STARTED = "not_started", "Not Started"
+        ACTIVE = "active", "Active"
+        STOPPED = "stopped", "Stopped"
+
+    outing_vehicle = models.OneToOneField(OutingVehicle, on_delete=models.CASCADE, related_name="tracking")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.NOT_STARTED, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class VehicleLatestLocation(models.Model):
+    trip = models.OneToOneField(TripTracking, on_delete=models.CASCADE, related_name="latest_location")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    accuracy_meters = models.FloatField(validators=[MinValueValidator(0)])
+    recorded_at = models.DateTimeField(db_index=True)
+    received_at = models.DateTimeField(auto_now=True)
+
+
+class VehicleLocation(models.Model):
+    trip = models.ForeignKey(TripTracking, on_delete=models.CASCADE, related_name="location_history")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    accuracy_meters = models.FloatField(validators=[MinValueValidator(0)])
+    recorded_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["trip", "recorded_at"])]
+
+
+class Notification(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
+    outing = models.ForeignKey(Outing, on_delete=models.CASCADE, related_name="notifications", null=True, blank=True)
+    message = models.CharField(max_length=500)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+

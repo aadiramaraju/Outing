@@ -1,0 +1,447 @@
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiRequest } from "../api/client.js";
+import SearchSelect from "../components/SearchSelect.jsx";
+import "../assignments.css";
+
+function localDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function formatTime(value) {
+  return value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—";
+}
+
+const fullName = (person) => person ? [person.first_name, person.last_name].filter(Boolean).join(" ") || person.username || "—" : "—";
+const CLOSED_STATUSES = ["cancelled", "completed"];
+let rowKey = 0;
+const newRow = () => ({ key: `new-${rowKey += 1}`, id: null, employee: "", pickup_address: "", pickup_time: "" });
+
+export default function AdminAssignmentsPage() {
+  const [outings, setOutings] = useState([]);
+  const [cars, setCars] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [carAssignments, setCarAssignments] = useState([]);
+  const [passengers, setPassengers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [outingId, setOutingId] = useState("");
+  // editor: null, or { assignmentId, carId, driverId (employee id), rows, removed }
+  const [editor, setEditor] = useState(null);
+  const [tableOuting, setTableOuting] = useState("");
+  const panelRef = useRef(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [outingRows, carRows, driverRows, employeeRows, assignmentRows, passengerRows] = await Promise.all([
+        apiRequest("/outings/"), apiRequest("/vehicles/"), apiRequest("/drivers/"),
+        apiRequest("/employees/"), apiRequest("/assignments/vehicle/"), apiRequest("/assignments/passenger/"),
+      ]);
+      setOutings(outingRows);
+      setCars(carRows);
+      setDrivers(driverRows);
+      setEmployees(employeeRows);
+      setCarAssignments(assignmentRows);
+      setPassengers(passengerRows);
+    } catch (requestError) {
+      setError(requestError.message || "Assignment information could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const lookups = useMemo(() => {
+    const driverById = new Map(drivers.map((driver) => [driver.id, driver]));
+    const carById = new Map(cars.map((car) => [car.id, car]));
+    const outingById = new Map(outings.map((outing) => [outing.id, outing]));
+    const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
+    const employeeByEmail = new Map(employees.filter((employee) => employee.email).map((employee) => [employee.email.toLowerCase(), employee]));
+    const passengersByAssignment = new Map();
+    for (const passenger of passengers) {
+      const group = passengersByAssignment.get(passenger.outing_vehicle) || [];
+      group.push(passenger);
+      passengersByAssignment.set(passenger.outing_vehicle, group);
+    }
+    for (const group of passengersByAssignment.values()) group.sort((a, b) => (a.pickup_time ? new Date(a.pickup_time) : Infinity) - (b.pickup_time ? new Date(b.pickup_time) : Infinity) || a.id - b.id);
+    return { driverById, carById, outingById, employeeById, employeeByEmail, passengersByAssignment };
+  }, [drivers, cars, outings, employees, passengers]);
+  const { driverById, carById, outingById, employeeById, employeeByEmail, passengersByAssignment } = lookups;
+
+  const driverEmployeeOf = (assignment) => {
+    const driver = driverById.get(assignment.driver);
+    return driver?.email ? employeeByEmail.get(driver.email.toLowerCase()) : undefined;
+  };
+  const driverNameOf = (assignment) => {
+    const employee = driverEmployeeOf(assignment);
+    return employee ? fullName(employee) : fullName(driverById.get(assignment.driver));
+  };
+
+  const selectedOuting = outingById.get(Number(outingId));
+  const outingAssignments = carAssignments.filter((row) => String(row.outing) === outingId);
+  const outingClosed = selectedOuting && CLOSED_STATUSES.includes(selectedOuting.status);
+
+  // ---------- option lists for the editor ----------
+  const otherAssignments = outingAssignments.filter((row) => row.id !== editor?.assignmentId);
+  const busyDriverIds = new Set(otherAssignments.map((row) => String(driverEmployeeOf(row)?.id ?? "")));
+  const busyPassengerIds = new Set(otherAssignments.flatMap((row) => (passengersByAssignment.get(row.id) || []).map((p) => String(p.employee))));
+  const editorCar = editor && carById.get(Number(editor.carId));
+  const capacity = editorCar?.seat_capacity || 5;
+
+  const outingOptions = outings.map((outing) => ({
+    value: outing.id, label: outing.name,
+    hint: `${outing.date} · ${outing.status}`, disabled: CLOSED_STATUSES.includes(outing.status),
+  }));
+  const carOptions = cars
+    .filter((car) => (car.is_active && !otherAssignments.some((row) => row.vehicle === car.id)) || String(car.id) === editor?.carId)
+    .map((car) => ({ value: car.id, label: car.name || car.registration_number, hint: `${car.seat_capacity} seats` }));
+  const employeeHint = (employee) => [employee.employee_id, employee.department].filter(Boolean).join(" · ");
+  const driverOptions = employees
+    .filter((employee) => (employee.is_active || String(employee.id) === editor?.driverId)
+      && !busyDriverIds.has(String(employee.id)) && !busyPassengerIds.has(String(employee.id))
+      && !editor?.rows.some((row) => row.employee === String(employee.id)))
+    .map((employee) => ({ value: employee.id, label: fullName(employee), hint: employeeHint(employee) }));
+  const passengerOptions = (rowIndex) => employees
+    .filter((employee) => {
+      const id = String(employee.id);
+      const current = editor.rows[rowIndex].employee === id;
+      return current || (employee.is_active && id !== editor.driverId && !busyDriverIds.has(id) && !busyPassengerIds.has(id)
+        && !editor.rows.some((row, index) => index !== rowIndex && row.employee === id));
+    })
+    .map((employee) => ({ value: employee.id, label: fullName(employee), hint: employeeHint(employee) }));
+
+  // ---------- panel / editor actions ----------
+  function scrollToPanel() {
+    requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
+  function openPanel() {
+    setPanelOpen(true);
+    setOutingId("");
+    setEditor(null);
+    setError("");
+    setNotice("");
+    scrollToPanel();
+  }
+
+  function closePanel() {
+    setPanelOpen(false);
+    setOutingId("");
+    setEditor(null);
+  }
+
+  function chooseOuting(value) {
+    setOutingId(value);
+    const outing = outingById.get(Number(value));
+    const hasAssignments = carAssignments.some((row) => String(row.outing) === value);
+    setEditor(hasAssignments ? null : { assignmentId: null, carId: "", driverId: "", rows: [newRow()], removed: [] });
+  }
+
+  function startNewCar() {
+    setEditor({ assignmentId: null, carId: "", driverId: "", rows: [newRow()], removed: [] });
+    setError("");
+  }
+
+  function startEdit(assignment) {
+    const rows = (passengersByAssignment.get(assignment.id) || []).map((passenger) => ({
+      key: `p-${passenger.id}`, id: passenger.id, employee: String(passenger.employee),
+      pickup_address: passenger.pickup_address || "", pickup_time: localDateTime(passenger.pickup_time),
+    }));
+    setPanelOpen(true);
+    setOutingId(String(assignment.outing));
+    setEditor({ assignmentId: assignment.id, carId: String(assignment.vehicle), driverId: String(driverEmployeeOf(assignment)?.id ?? ""), rows, removed: [] });
+    setError("");
+    setNotice("");
+    scrollToPanel();
+  }
+
+  const updateEditor = (patch) => setEditor((current) => ({ ...current, ...patch }));
+  const updateRow = (index, key, value) => setEditor((current) => ({
+    ...current, rows: current.rows.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row),
+  }));
+  const addRow = () => setEditor((current) => ({ ...current, rows: [...current.rows, newRow()] }));
+  const removeRow = (index) => setEditor((current) => {
+    const row = current.rows[index];
+    return { ...current, rows: current.rows.filter((_, rowIndex) => rowIndex !== index), removed: row.id ? [...current.removed, row.id] : current.removed };
+  });
+
+  const rowsIncomplete = editor?.rows.some((row) => !row.employee);
+  const canSave = editor && !saving && editor.carId && editor.driverId && !rowsIncomplete && editor.rows.length <= capacity;
+  const showErrors = Boolean(editor?.showErrors);
+  const missing = (value) => showErrors && !String(value ?? "").trim();
+
+  function validationMessage() {
+    if (!editor.carId) return "Choose a car.";
+    if (!editor.driverId) return "Choose the employee who is driving this car.";
+    const problems = [];
+    editor.rows.forEach((row, index) => {
+      if (!row.employee) problems.push(`choose an employee for passenger ${index + 1}`);
+    });
+    if (problems.length) return `Almost there: ${problems.join("; ")}.`;
+    if (editor.rows.length > capacity) return `This car only has ${capacity} seats.`;
+    return "";
+  }
+
+  async function saveEditor(event) {
+    event.preventDefault();
+    if (saving) return;
+    if (!canSave) {
+      updateEditor({ showErrors: true });
+      setError(validationMessage());
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const drivingEmployee = employeeById.get(Number(editor.driverId));
+      if (!drivingEmployee) throw new Error("Choose the employee who is driving this car.");
+      if (!drivingEmployee.is_driver) {
+        await apiRequest(`/employees/${drivingEmployee.id}/`, { method: "PATCH", body: JSON.stringify({ is_driver: true }) });
+      }
+      const currentDrivers = await apiRequest("/drivers/");
+      const linkedDriver = currentDrivers.find((driver) => driver.email?.toLowerCase() === drivingEmployee.email?.toLowerCase());
+      if (!linkedDriver) throw new Error("Driver access could not be enabled for the selected employee.");
+
+      let assignment = carAssignments.find((row) => row.id === editor.assignmentId);
+      if (!assignment) {
+        assignment = await apiRequest("/assignments/vehicle/", {
+          method: "POST", body: JSON.stringify({ outing: Number(outingId), vehicle: Number(editor.carId), driver: linkedDriver.id }),
+        });
+      } else if (assignment.driver !== linkedDriver.id || String(assignment.vehicle) !== editor.carId) {
+        assignment = await apiRequest(`/assignments/vehicle/${assignment.id}/`, {
+          method: "PATCH", body: JSON.stringify({ driver: linkedDriver.id, vehicle: Number(editor.carId) }),
+        });
+      }
+
+      for (const id of editor.removed) {
+        await apiRequest(`/assignments/passenger/${id}/`, { method: "DELETE" });
+      }
+      const originals = new Map(passengers.map((passenger) => [passenger.id, passenger]));
+      for (const row of editor.rows) {
+        const payload = { employee: Number(row.employee), pickup_address: row.pickup_address.trim(), pickup_time: row.pickup_time ? new Date(row.pickup_time).toISOString() : null };
+        if (row.id) {
+          const original = originals.get(row.id);
+          const changes = {};
+          if (String(original?.employee) !== row.employee) changes.employee = payload.employee;
+          if ((original?.pickup_address || "") !== payload.pickup_address) changes.pickup_address = payload.pickup_address;
+          if (localDateTime(original?.pickup_time) !== row.pickup_time) changes.pickup_time = payload.pickup_time;
+          if (Object.keys(changes).length) {
+            await apiRequest(`/assignments/passenger/${row.id}/`, { method: "PATCH", body: JSON.stringify(changes) });
+          }
+        } else {
+          await apiRequest("/assignments/passenger/", { method: "POST", body: JSON.stringify({ outing_vehicle: assignment.id, ...payload }) });
+        }
+      }
+
+      const carName = carById.get(Number(editor.carId))?.name || "Car";
+      setNotice(editor.assignmentId
+        ? `${carName} updated: ${fullName(drivingEmployee)} driving, ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`
+        : `${carName} assigned with ${fullName(drivingEmployee)} driving and ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`);
+      setEditor(null);
+      await loadData();
+    } catch (requestError) {
+      setError(requestError.message || "Assignments could not be saved. Check the list for any rows already saved.");
+      await loadData();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeAssignment(assignment) {
+    const carName = carById.get(assignment.vehicle)?.name || "this car";
+    const count = (passengersByAssignment.get(assignment.id) || []).length;
+    if (!window.confirm(`Remove ${carName} from this outing?${count ? ` Its ${count} passenger assignment${count === 1 ? "" : "s"} will also be removed.` : ""}`)) return;
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(`/assignments/vehicle/${assignment.id}/`, { method: "DELETE" });
+      if (editor?.assignmentId === assignment.id) setEditor(null);
+      setNotice(`${carName} removed from the outing.`);
+      await loadData();
+    } catch (requestError) {
+      setError(requestError.message || "This car assignment could not be removed.");
+    }
+  }
+
+  // ---------- render helpers ----------
+  const tableAssignments = carAssignments.filter((row) => !tableOuting || String(row.outing) === tableOuting);
+  const tableOutingOptions = [{ value: "", label: "All outings" }, ...outings
+    .filter((outing) => carAssignments.some((row) => row.outing === outing.id))
+    .map((outing) => ({ value: outing.id, label: outing.name, hint: outing.date }))];
+
+  function renderEditor() {
+    const editing = Boolean(editor.assignmentId);
+    const seatsUsed = editor.rows.length;
+    return <form className="car-editor" onSubmit={saveEditor}>
+      <div className="car-editor-head">
+        <div><span className="step-badge">{editing ? "EDIT" : "NEW"}</span><h3>{editing ? `Edit ${carById.get(Number(editor.carId))?.name || "car"}` : "Assign a car"}</h3></div>
+        <button type="button" className="panel-close" onClick={() => setEditor(null)} aria-label="Close car editor">×</button>
+      </div>
+      <div className="car-editor-grid">
+        <div className="field"><span>Car <b>*</b></span>
+          <SearchSelect value={editor.carId} onChange={(value) => updateEditor({ carId: value })} options={carOptions} invalid={missing(editor.carId)}
+            placeholder="Choose a car" searchPlaceholder="Search cars…" emptyText="No free cars for this outing" />
+        </div>
+        <div className="field"><span>Driving this car <b>*</b></span>
+          <SearchSelect value={editor.driverId} onChange={(value) => updateEditor({ driverId: value })} options={driverOptions} invalid={missing(editor.driverId)}
+            placeholder="Choose the driving employee" searchPlaceholder="Search by name or ID…" emptyText="No available employees" />
+        </div>
+      </div>
+
+      <div className="passenger-block">
+        <div className="passenger-block-head">
+          <strong>Passengers &amp; pickup points</strong>
+          <span className={`seat-pill${seatsUsed >= capacity ? " seat-pill-full" : ""}`}>{seatsUsed} / {capacity} seats</span>
+        </div>
+        {!editor.rows.length && <p className="passenger-empty">No passengers yet. You can save the car and driver alone, or add passengers.</p>}
+        {editor.rows.map((row, index) => <div className="passenger-row" key={row.key}>
+          <span className="passenger-index">{index + 1}</span>
+          <div className="field"><span>Employee <b>*</b></span>
+            <SearchSelect value={row.employee} onChange={(value) => updateRow(index, "employee", value)} options={passengerOptions(index)} invalid={missing(row.employee)}
+              placeholder="Choose an employee" searchPlaceholder="Search by name or ID…" emptyText="No available employees" />
+          </div>
+          <label className="field"><span>Pickup point / address <i>(optional)</i></span>
+            <input value={row.pickup_address} onChange={(event) => updateRow(index, "pickup_address", event.target.value)} placeholder="Area, street, landmark" />
+          </label>
+          <label className="field"><span>Pickup time <i>(optional)</i></span>
+            <input type="datetime-local" value={row.pickup_time} onChange={(event) => updateRow(index, "pickup_time", event.target.value)} />
+          </label>
+          <button type="button" className="icon-button" onClick={() => removeRow(index)} aria-label={`Remove passenger ${index + 1}`} title="Remove passenger">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M8 6V4.5h4V6m-6 0 .7 9.5h6.6L14 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+        </div>)}
+        <button type="button" className="add-passenger" disabled={seatsUsed >= capacity} onClick={addRow}>
+          + {seatsUsed >= capacity ? "Car is full" : editor.rows.length ? "Add another passenger" : "Add a passenger"}
+        </button>
+      </div>
+
+      <div className="car-editor-actions">
+        {showErrors && !canSave && <span className="car-editor-hint">{validationMessage()}</span>}
+        <button type="button" className="secondary-button" onClick={() => setEditor(null)}>Cancel</button>
+        <button className="admin-primary-link" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Assign car"}</button>
+      </div>
+    </form>;
+  }
+
+  function renderOutingCars() {
+    if (!outingAssignments.length) return null;
+    return <div className="outing-cars">
+      <div className="outing-cars-head"><strong>Already assigned for this outing</strong><span>{outingAssignments.length} car{outingAssignments.length === 1 ? "" : "s"}</span></div>
+      <div className="car-card-grid">
+        {outingAssignments.map((assignment) => {
+          const list = passengersByAssignment.get(assignment.id) || [];
+          const car = carById.get(assignment.vehicle);
+          const active = editor?.assignmentId === assignment.id;
+          return <article className={`car-card${active ? " car-card-active" : ""}`} key={assignment.id}>
+            <header>
+              <div><h4>{car?.name || "—"}</h4><small>Driver · {driverNameOf(assignment)}</small></div>
+              <span className="seat-pill">{list.length} / {car?.seat_capacity || 5}</span>
+            </header>
+            {list.length ? <ul>{list.map((passenger) => {
+              const employee = employeeById.get(passenger.employee);
+              return <li key={passenger.id}><span>{fullName(employee)}</span><small>{[passenger.pickup_address, passenger.pickup_time && formatTime(passenger.pickup_time)].filter(Boolean).join(" · ") || "No pickup details"}</small></li>;
+            })}</ul> : <p className="car-card-empty">No passengers assigned</p>}
+            {!outingClosed && <footer>
+              <button type="button" className="table-action-button" onClick={() => startEdit(assignment)} disabled={active}>{active ? "Editing…" : "Edit"}</button>
+              <button type="button" className="table-action-button danger" onClick={() => removeAssignment(assignment)}>Remove</button>
+            </footer>}
+          </article>;
+        })}
+      </div>
+    </div>;
+  }
+
+  return <div className="admin-page">
+    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Assignments</h1><p>Assign cars, drivers and passengers with their pickup points for each outing.</p></div>
+      <div className="heading-actions">
+        <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button>
+        {!panelOpen && <button className="admin-primary-link" onClick={openPanel} disabled={loading || !outings.length}>+ Assign car</button>}
+      </div>
+    </div>
+    {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+    {error && <div className="notice notice-error admin-error" role="alert">{error}</div>}
+
+    {loading && !outings.length ? <section className="admin-panel"><div className="admin-table-empty">Loading assignment information…</div></section> : <>
+      {!outings.length && <section className="admin-panel"><div className="admin-table-empty">Create an outing before assigning employees. <a href="/admin/outings">Go to outings</a></div></section>}
+
+      {panelOpen && <section className="admin-panel assign-panel" ref={panelRef}>
+        <div className="admin-panel-head">
+          <div><span className="eyebrow">CAR AND PASSENGERS</span><h2>Assign employees to a car</h2></div>
+          <button className="panel-close" onClick={closePanel} aria-label="Close">×</button>
+        </div>
+        <div className="assign-body">
+          <div className="assign-step">
+            <span className="step-number">1</span>
+            <div className="field outing-field"><span>Outing</span>
+              <SearchSelect value={outingId} onChange={chooseOuting} options={outingOptions}
+                placeholder="Select an outing to continue" searchPlaceholder="Search outings…" emptyText="No outings found" />
+            </div>
+          </div>
+
+          {selectedOuting && <div className="assign-step assign-step-wide">
+            <span className="step-number">2</span>
+            <div className="assign-step-content">
+              <div className="outing-summary">
+                <div><strong>{selectedOuting.name}</strong>{(selectedOuting.departure_location || selectedOuting.destination) && <small>{[selectedOuting.departure_location, selectedOuting.destination].filter(Boolean).join(" → ")}</small>}</div>
+                <div><small>Date</small><strong>{selectedOuting.date}</strong></div>
+                <span className={`admin-status admin-status-${selectedOuting.status}`}>{selectedOuting.status}</span>
+              </div>
+              {outingClosed && <p className="passenger-empty">This outing is {selectedOuting.status}; assignments can no longer be changed.</p>}
+              {renderOutingCars()}
+              {!outingClosed && (editor ? renderEditor() : <button type="button" className="add-car-button" onClick={startNewCar}
+                disabled={!cars.some((car) => car.is_active && !outingAssignments.some((row) => row.vehicle === car.id))}>
+                + {outingAssignments.length ? "Assign another car" : "Assign a car"}
+              </button>)}
+            </div>
+          </div>}
+        </div>
+      </section>}
+
+      {outings.length > 0 && <section className="admin-panel">
+        <div className="admin-panel-head">
+          <div><span className="eyebrow">{tableAssignments.length} CAR ASSIGNMENT{tableAssignments.length === 1 ? "" : "S"}</span><h2>Employees and pickup points</h2></div>
+          <div className="table-filter"><SearchSelect value={tableOuting} onChange={setTableOuting} options={tableOutingOptions} placeholder="All outings" searchPlaceholder="Search outings…" /></div>
+        </div>
+        {!tableAssignments.length ? <div className="admin-table-empty">No employees have been assigned yet.</div> : <div className="admin-table-wrap"><table className="admin-table grouped-table">
+          <thead><tr><th>OUTING</th><th>CAR</th><th>DRIVING EMPLOYEE</th><th>EMPLOYEE</th><th>PICKUP POINT</th><th>PICKUP TIME</th><th>ACTIONS</th></tr></thead>
+          <tbody>{tableAssignments.flatMap((assignment) => {
+            const list = passengersByAssignment.get(assignment.id) || [];
+            const span = Math.max(1, list.length);
+            const outing = outingById.get(assignment.outing);
+            const closed = outing && CLOSED_STATUSES.includes(outing.status);
+            const groupCells = <>
+              <td rowSpan={span}>{outing?.name || "—"}</td>
+              <td rowSpan={span} className="table-primary">{carById.get(assignment.vehicle)?.name || "—"}</td>
+              <td rowSpan={span}>{driverNameOf(assignment)}</td>
+            </>;
+            const actionCell = <td rowSpan={span}>{closed ? <span className="table-subtext">Locked</span> : <div className="table-actions">
+              <button onClick={() => startEdit(assignment)}>Edit</button>
+              <button className="deactivate-action" onClick={() => removeAssignment(assignment)}>Remove</button>
+            </div>}</td>;
+            if (!list.length) return [<tr key={`a-${assignment.id}`} className="group-start">{groupCells}<td colSpan="3" className="muted-cell">No passengers assigned</td>{actionCell}</tr>];
+            return list.map((passenger, index) => {
+              const employee = employeeById.get(passenger.employee);
+              return <tr key={passenger.id} className={index === 0 ? "group-start" : ""}>
+                {index === 0 && groupCells}
+                <td>{fullName(employee)}<small className="table-subtext">{employee?.employee_id}</small></td>
+                <td className="pickup-address-cell">{passenger.pickup_address || "—"}</td>
+                <td>{formatTime(passenger.pickup_time)}</td>
+                {index === 0 && actionCell}
+              </tr>;
+            });
+          })}</tbody>
+        </table></div>}
+      </section>}
+    </>}
+  </div>;
+}
