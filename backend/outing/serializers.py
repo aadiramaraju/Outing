@@ -65,12 +65,36 @@ class EmployeeSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="user.email")
     first_name = serializers.CharField(source="user.first_name", required=False, allow_blank=True)
     last_name = serializers.CharField(source="user.last_name", required=False, allow_blank=True)
+    # Ticked = this person also gets the admin panel.
+    is_admin = serializers.BooleanField(required=False)
 
     class Meta:
         model = Employee
         fields = ("id", "employee_id", "department", "phone", "is_active", "username", "email",
-                  "first_name", "last_name", "is_driver")
+                  "first_name", "last_name", "is_driver", "is_admin")
         read_only_fields = ("username",)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["is_admin"] = instance.user.role == User.Role.ADMIN
+        return data
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        removing = self.instance and self.instance.user.role == User.Role.ADMIN and attrs.get("is_admin") is False
+        if removing:
+            request = self.context.get("request")
+            if request and request.user.pk == self.instance.user_id:
+                raise serializers.ValidationError({"is_admin": "You can't remove your own admin access."})
+            if not User.objects.filter(role=User.Role.ADMIN, is_active=True).exclude(pk=self.instance.user_id).exists():
+                raise serializers.ValidationError({"is_admin": "At least one admin is needed. Make someone else an admin first."})
+        return attrs
+
+    @staticmethod
+    def _role(is_admin, is_driver):
+        if is_admin:
+            return User.Role.ADMIN
+        return User.Role.DRIVER if is_driver else User.Role.EMPLOYEE
 
     def validate_employee_id(self, value):
         qs = User.objects.filter(username__iexact=value)
@@ -99,9 +123,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         user_data = validated_data.pop("user")
+        is_admin = validated_data.pop("is_admin", False)
         is_driver = validated_data.get("is_driver", False)
-        user = User(**user_data, username=validated_data["employee_id"],
-                    role=User.Role.DRIVER if is_driver else User.Role.EMPLOYEE)
+        user = User(**user_data, username=validated_data["employee_id"], role=self._role(is_admin, is_driver))
         user.set_unusable_password()
         user.save()
         employee = Employee.objects.create(user=user, **validated_data)
@@ -112,13 +136,13 @@ class EmployeeSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         user_data = validated_data.pop("user", {})
+        is_admin = validated_data.pop("is_admin", instance.user.role == User.Role.ADMIN)
         is_driver = validated_data.get("is_driver", instance.is_driver)
         for field, value in user_data.items():
             setattr(instance.user, field, value)
         instance.user.username = validated_data.get("employee_id", instance.employee_id)
         instance.user.is_active = validated_data.get("is_active", instance.is_active)
-        if instance.user.role != User.Role.ADMIN:  # an admin listed as an employee stays an admin
-            instance.user.role = User.Role.DRIVER if is_driver else User.Role.EMPLOYEE
+        instance.user.role = self._role(is_admin, is_driver)
         if instance.user.role == User.Role.ADMIN:
             instance.user.is_active = True  # never lock the admin out from the employee list
         instance.user.save()

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { apiRequest } from "../api/client.js";
 import SearchSelect from "../components/SearchSelect.jsx";
@@ -13,8 +13,9 @@ const configs = {
       { name: "department", label: "Department" }, { name: "phone", label: "Phone" },
       { name: "is_active", label: "Active employee", type: "checkbox", defaultValue: true },
       { name: "is_driver", label: "Can drive a company car", type: "checkbox", defaultValue: false },
+      { name: "is_admin", label: "Admin access (can open the admin panel)", type: "checkbox", defaultValue: false },
     ],
-    columns: [{ key: "employee_id", label: "EMPLOYEE ID" }, { key: "name", label: "NAME" }, { key: "department", label: "DEPARTMENT" }, { key: "email", label: "EMAIL" }, { key: "is_driver", label: "CAN DRIVE", type: "boolean" }, { key: "is_active", label: "STATUS", type: "active" }],
+    columns: [{ key: "employee_id", label: "EMPLOYEE ID" }, { key: "name", label: "NAME" }, { key: "department", label: "DEPARTMENT" }, { key: "email", label: "EMAIL" }, { key: "is_driver", label: "CAN DRIVE", type: "boolean" }, { key: "is_admin", label: "ADMIN", type: "boolean" }, { key: "is_active", label: "STATUS", type: "active" }],
     map: (item) => ({ ...item, name: [item.first_name, item.last_name].filter(Boolean).join(" ") || item.username }),
   },
   vehicles: {
