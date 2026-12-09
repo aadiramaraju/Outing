@@ -82,3 +82,11 @@
 .back-link.back-button:hover{border-color:#9fcfc4;background:#eef8f5;color:#14695a}
 .back-link.back-button span{font-size:14px;line-height:1}
 @media(max-width:600px){.map-page-wrap .back-link.back-button{padding:6px 11px;font-size:11px}}
+/* back buttons everywhere: bigger text */
+.back-link.back-button{gap:7px;padding:8px 15px;font-size:14px}
+.back-link.back-button span{font-size:17px}
+.back-link.back-button.topbar-back{margin:0}
+@media(max-width:600px){
+  .map-page-wrap .back-link.back-button,.back-link.back-button{padding:7px 13px;font-size:13px}
+  .back-link.back-button span{font-size:15px}
+}

@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import "../employee.css";
+import "../live-map.css";
 
 const WS_PROTOCOL = window.location.protocol === "https:" ? "wss" : "ws";
 const WS_BASE_URL = (import.meta.env.VITE_WS_BASE_URL || `${WS_PROTOCOL}://${window.location.hostname}:8001/ws`).replace(/\/$/, "");
@@ -114,7 +115,7 @@ export default function EmployeeDashboard() {
   return <main className="app-shell">
     <header className="app-topbar"><Link className="brand" to={homePath}><span className="brand-mark">O</span><span>outingmate</span></Link>
       <div className="topbar-user"><span className="avatar">{user.name?.slice(0, 1).toUpperCase()}</span><span className="user-name">{user.name}</span>
-        {isAdmin ? <Link className="text-button" to="/admin">← Admin panel</Link> : <button className="text-button" onClick={signOut}>Sign out</button>}</div></header>
+        {isAdmin ? <Link className="back-link back-button topbar-back" to="/admin"><span aria-hidden="true">←</span> Admin panel</Link> : <button className="text-button" onClick={signOut}>Sign out</button>}</div></header>
     <section className="dashboard-wrap employee-wrap">
       <h1 className="driver-page-title">Your trip details</h1>
       {mapClosed && <div className="notice employee-map-closed" role="status">The driver turned off live location, so the map was closed.<button onClick={() => setMapClosed(false)} aria-label="Dismiss">×</button></div>}
