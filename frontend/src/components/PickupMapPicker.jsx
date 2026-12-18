@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -74,8 +75,8 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     }
   }
 
-  async function search(event) {
-    event.preventDefault();
+  // No <form> here: the picker opens inside the Assignments form, and a nested submit would save/reload that page.
+  async function search() {
     const text = query.trim();
     if (!text) return;
     setBusy(true);
@@ -96,15 +97,17 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     onPick({ latitude: round6(point[0]), longitude: round6(point[1]), address: address.trim() });
   }
 
-  return <div className="picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  // Rendered on <body> so it sits above everything and outside the page's own form.
+  return createPortal(<div className="picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="picker-dialog" role="dialog" aria-modal="true" aria-label={title}>
       <header className="picker-head"><div><strong>{title}</strong><small>Search a place or tap the map. Drag the pin to adjust.</small></div>
         <button type="button" className="picker-close" onClick={onClose} aria-label="Close">×</button></header>
 
-      <form className="picker-search" onSubmit={search}>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search area, landmark, building…" autoFocus />
-        <button type="submit" disabled={busy || !query.trim()}>{busy ? "Searching…" : "Search"}</button>
-      </form>
+      <div className="picker-search">
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search area, landmark, building…" autoFocus
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); search(); } }} />
+        <button type="button" onClick={search} disabled={busy || !query.trim()}>{busy ? "Searching…" : "Search"}</button>
+      </div>
       {results.length > 0 && <ul className="picker-results">{results.map((result) => <li key={result.place_id}>
         <button type="button" onClick={() => { const next = [Number(result.lat), Number(result.lon)]; setCenter(next); place(next, result.display_name.split(",").slice(0, 4).join(",").trim()); }}>
           {result.display_name}</button></li>)}</ul>}
@@ -121,7 +124,8 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
       </div>
 
       <label className="picker-address"><span>Address shown to the employee and driver</span>
-        <input value={address} onChange={(event) => { addressTouched.current = true; setAddress(event.target.value); }} placeholder="Gate, building, landmark" /></label>
+        <input value={address} onChange={(event) => { addressTouched.current = true; setAddress(event.target.value); }} placeholder="Gate, building, landmark"
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); } }} /></label>
 
       <footer className="picker-foot">
         {start && <button type="button" className="picker-remove" onClick={() => onPick(null)}>Remove pin</button>}
@@ -129,5 +133,5 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
         <button type="button" className="admin-primary-link" onClick={confirm} disabled={!point}>Use this point</button>
       </footer>
     </div>
-  </div>;
+  </div>, document.body);
 }
