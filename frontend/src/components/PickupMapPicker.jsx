@@ -4,6 +4,7 @@ import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-lea
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "../pickup-picker.css";
+import { plusCodeToPoint } from "../lib/pluscode.js";
 
 // Free OpenStreetMap place search, only on the admin's own actions (search, tap).
 // Photon is tried first (works from any network); Nominatim is the backup.
@@ -142,10 +143,12 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     const text = query.trim();
     if (!text) return;
     const pasted = pastedPoint(text);
-    if (pasted) {
-      setCenter(pasted);
-      place(pasted);
-      setMessage("Pin placed from the coordinates you pasted.");
+    const plusCode = pasted ? null : plusCodeToPoint(text, point || center);
+    if (pasted || plusCode) {
+      const target = pasted || plusCode;
+      setCenter(target);
+      place(target);
+      setMessage(pasted ? "Pin placed from the coordinates you pasted." : "Pin placed from the Google Plus Code you pasted.");
       return;
     }
     if (isShortMapsLink(text)) {
@@ -155,7 +158,14 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     setBusy(true);
     setMessage("");
     try {
-      const data = await searchPlaces(text, point || center);
+      // Long addresses pasted from elsewhere often fail as a whole: retry with the first parts only.
+      const parts = text.split(",").map((part) => part.trim()).filter(Boolean);
+      const attempts = [...new Set([text, parts.slice(0, 2).join(", "), parts[0]].filter(Boolean))];
+      let data = [];
+      for (const attempt of attempts) {
+        data = await searchPlaces(attempt, point || center);
+        if (data.length) break;
+      }
       setResults(data);
       if (!data.length) setMessage("Not found on the free map. Tip: find it in Google Maps, copy its coordinates (like 17.4435, 78.3772) and paste them here, or tap the map.");
     } catch {
