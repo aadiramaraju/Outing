@@ -72,17 +72,35 @@ function withoutCity(text) {
   return trimmed || text;
 }
 
-// Returns [{ id, label, point: [lat, lng] }].
-async function searchPlaces(rawText, near) {
+// Words people add that the free map doesn't use in names: "raidurg metro" is mapped as "Raidurg".
+const EXTRA_WORDS = /\b(metro|station|stn|railway|bus\s*stop|stop|near|opp|opposite|beside|behind|back\s*side|gate|signal|junction)\b/gi;
+function withoutExtraWords(text) {
+  return text.replace(EXTRA_WORDS, " ").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+}
+const STATION_KINDS = new Set(["station", "stop", "halt", "subway_entrance", "platform", "stop_position"]);
+const MAX_KM = 300; // pickups are around the office, not in another state
+
+function kmBetween([lat1, lng1], [lat2, lng2]) {
+  const rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+
+// Returns [{ id, label, point: [lat, lng], kind }], nearby places only, stations first when asked for one.
+async function searchPlaces(rawText, near, wantsStation = false) {
   const text = withoutCity(rawText);
+  let found;
   try {
-    const data = await getJson(`${PHOTON}/api/?limit=6&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
-    return (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
-      .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]] }));
+    const data = await getJson(`${PHOTON}/api/?limit=8&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
+    found = (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
+      .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]], kind: feature.properties?.osm_value }));
   } catch {
-    const data = await getJson(`${NOMINATIM}/search?format=jsonv2&limit=5&countrycodes=in&q=${encodeURIComponent(text)}`);
-    return data.map((result) => ({ id: `n${result.place_id}`, label: shortName(result.display_name), point: [Number(result.lat), Number(result.lon)] }));
+    const data = await getJson(`${NOMINATIM}/search?format=jsonv2&limit=6&countrycodes=in&q=${encodeURIComponent(text)}`);
+    found = data.map((result) => ({ id: `n${result.place_id}`, label: shortName(result.display_name), point: [Number(result.lat), Number(result.lon)], kind: result.type }));
   }
+  const nearby = found.filter((result) => kmBetween(result.point, near) <= MAX_KM);
+  if (wantsStation) nearby.sort((a, b) => Number(STATION_KINDS.has(b.kind)) - Number(STATION_KINDS.has(a.kind)));
+  return nearby.slice(0, 6);
 }
 
 async function addressAt([lat, lng]) {
@@ -160,10 +178,13 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     try {
       // Long addresses pasted from elsewhere often fail as a whole: retry with the first parts only.
       const parts = text.split(",").map((part) => part.trim()).filter(Boolean);
-      const attempts = [...new Set([text, parts.slice(0, 2).join(", "), parts[0]].filter(Boolean))];
+      // Then without words like "metro" or "near" that the free map leaves out of names.
+      const firstTry = [text, parts.slice(0, 2).join(", "), parts[0]];
+      const attempts = [...new Set([...firstTry, ...firstTry.map(withoutExtraWords)].filter(Boolean))];
+      const wantsStation = /\b(metro|station|stn|railway|bus\s*stop|stop)\b/i.test(text);
       let data = [];
       for (const attempt of attempts) {
-        data = await searchPlaces(attempt, point || center);
+        data = await searchPlaces(attempt, point || center, wantsStation);
         if (data.length) break;
       }
       setResults(data);
