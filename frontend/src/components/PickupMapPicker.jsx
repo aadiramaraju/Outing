@@ -5,8 +5,10 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "../pickup-picker.css";
 
-// Free OpenStreetMap place search. Used only on the admin's own actions (search, tap), within its usage policy.
-const GEOCODER = "https://nominatim.openstreetmap.org";
+// Free OpenStreetMap place search, only on the admin's own actions (search, tap).
+// Photon is tried first (works from any network); Nominatim is the backup.
+const PHOTON = "https://photon.komoot.io";
+const NOMINATIM = "https://nominatim.openstreetmap.org";
 const FALLBACK_CENTER = [17.385, 78.4867];
 const pinIcon = L.divIcon({ className: "picker-pin", html: "<span>📍</span>", iconSize: [34, 34], iconAnchor: [17, 32] });
 
@@ -26,10 +28,46 @@ function FlyTo({ point }) {
 
 const round6 = (value) => Math.round(value * 1e6) / 1e6;
 
-async function lookup(path) {
-  const response = await fetch(`${GEOCODER}${path}`, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error("Place search is not available right now.");
-  return response.json();
+async function getJson(url) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+// "Name, street, area, city" from a Photon result.
+function photonLabel(properties = {}) {
+  const street = [properties.housenumber, properties.street].filter(Boolean).join(" ");
+  const parts = [properties.name, street, properties.locality || properties.district, properties.city || properties.county, properties.state];
+  return [...new Set(parts.filter(Boolean))].slice(0, 4).join(", ");
+}
+const shortName = (displayName = "") => displayName.split(",").slice(0, 4).join(",").trim();
+
+// Returns [{ id, label, point: [lat, lng] }].
+async function searchPlaces(text, near) {
+  try {
+    const data = await getJson(`${PHOTON}/api/?limit=6&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
+    return (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
+      .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]] }));
+  } catch {
+    const data = await getJson(`${NOMINATIM}/search?format=jsonv2&limit=5&countrycodes=in&q=${encodeURIComponent(text)}`);
+    return data.map((result) => ({ id: `n${result.place_id}`, label: shortName(result.display_name), point: [Number(result.lat), Number(result.lon)] }));
+  }
+}
+
+async function addressAt([lat, lng]) {
+  try {
+    const data = await getJson(`${PHOTON}/reverse?lang=en&lat=${lat}&lon=${lng}`);
+    const label = photonLabel(data.features?.[0]?.properties);
+    if (label) return label;
+  } catch { /* try the backup */ }
+  const data = await getJson(`${NOMINATIM}/reverse?format=jsonv2&zoom=18&lat=${lat}&lon=${lng}`);
+  return shortName(data?.display_name);
 }
 
 /**
@@ -68,8 +106,8 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
       return;
     }
     try {
-      const data = await lookup(`/reverse?format=jsonv2&zoom=18&lat=${next[0]}&lon=${next[1]}`);
-      if (data?.display_name && !addressTouched.current) setAddress(data.display_name.split(",").slice(0, 4).join(",").trim());
+      const label = await addressAt(next);
+      if (label && !addressTouched.current) setAddress(label);
     } catch {
       // The pin is what matters; the address can be typed.
     }
@@ -82,11 +120,11 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     setBusy(true);
     setMessage("");
     try {
-      const data = await lookup(`/search?format=jsonv2&limit=5&countrycodes=in&q=${encodeURIComponent(text)}`);
+      const data = await searchPlaces(text, point || center);
       setResults(data);
       if (!data.length) setMessage("No places found. Try a nearby landmark, or tap the map.");
-    } catch (error) {
-      setMessage(error.message);
+    } catch {
+      setMessage("Place search isn't available right now. You can still tap the map to drop the pin.");
     } finally {
       setBusy(false);
     }
@@ -108,9 +146,8 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); search(); } }} />
         <button type="button" onClick={search} disabled={busy || !query.trim()}>{busy ? "Searching…" : "Search"}</button>
       </div>
-      {results.length > 0 && <ul className="picker-results">{results.map((result) => <li key={result.place_id}>
-        <button type="button" onClick={() => { const next = [Number(result.lat), Number(result.lon)]; setCenter(next); place(next, result.display_name.split(",").slice(0, 4).join(",").trim()); }}>
-          {result.display_name}</button></li>)}</ul>}
+      {results.length > 0 && <ul className="picker-results">{results.map((result) => <li key={result.id}>
+        <button type="button" onClick={() => { setCenter(result.point); place(result.point, result.label); }}>{result.label}</button></li>)}</ul>}
       {message && <p className="picker-message">{message}</p>}
 
       <div className="picker-map">
