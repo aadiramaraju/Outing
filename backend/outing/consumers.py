@@ -56,6 +56,9 @@ class OutingLocationConsumer(AsyncJsonWebsocketConsumer):
     async def pickup_status(self, event):
         await self.send_json({"type": "pickup", "pickup": event["pickup"]})
 
+    async def route_update(self, event):
+        await self.send_json({"type": "route", "route": event["route"]})
+
     @database_sync_to_async
     def _authorized_assignments(self, user_id, role, outing_id):
         assignments = OutingVehicle.objects.filter(outing_id=outing_id, outing__is_deleted=False)

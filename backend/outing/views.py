@@ -6,7 +6,7 @@ from channels.layers import get_channel_layer
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -97,6 +97,7 @@ class MyOutingView(APIView):
                     "is_self": rider and passenger.employee.user_id == user.id,
                     "name": passenger.employee.user.get_full_name() or passenger.employee.user.username,
                     "pickup_status": passenger.pickup_status,
+                    "route_order": passenger.route_order,
                 }
                 # Drivers see pickup instructions for their passengers. Employees see only their own address.
                 if user.role == "driver" or passenger.employee.user_id == user.id:
@@ -108,6 +109,11 @@ class MyOutingView(APIView):
                     })
                 if rider and passenger.employee.user_id == user.id:
                     my_pickup = row.copy()
+                    my_pickup.update({
+                        "route_eta_minutes": passenger.route_eta_minutes,
+                        "route_distance_km": passenger.route_distance_km,
+                        "route_updated_at": passenger.route_updated_at,
+                    })
                 passengers.append(row)
             item = {
                 "outing_vehicle_id": assignment.pk,
@@ -438,6 +444,51 @@ class PickupStatusView(APIView):
         return Response({"id": pickup.pk, "pickup_status": pickup.pickup_status})
 
 
+class RouteOrderSerializer(serializers.Serializer):
+    class Stop(serializers.Serializer):
+        pickup_id = serializers.IntegerField()
+        order = serializers.IntegerField(min_value=1, max_value=50)
+        eta_minutes = serializers.FloatField(min_value=0, max_value=1440)
+        distance_km = serializers.FloatField(min_value=0, max_value=2000)
+
+    outing_vehicle = serializers.IntegerField()
+    stops = Stop(many=True, max_length=50)
 
 
+def _route_payload(pickup):
+    return {
+        "pickup_id": pickup.pk, "route_order": pickup.route_order,
+        "route_eta_minutes": pickup.route_eta_minutes, "route_distance_km": pickup.route_distance_km,
+        "route_updated_at": pickup.route_updated_at,
+    }
+
+
+class RouteOrderView(APIView):
+    """The driver's phone sends the suggested pickup order; employees get it live."""
+    permission_classes = [IsAuthenticated, IsDriver]
+
+    def post(self, request):
+        serializer = RouteOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            assignment = OutingVehicle.objects.get(pk=data["outing_vehicle"], driver__user=request.user, outing__is_deleted=False)
+        except OutingVehicle.DoesNotExist:
+            return Response({"detail": "Car not found for this driver."}, status=404)
+        stops = {stop["pickup_id"]: stop for stop in data["stops"]}
+        now = timezone.now()
+        with transaction.atomic():
+            pickups = list(PassengerAssignment.objects.select_for_update().filter(outing_vehicle=assignment))
+            for pickup in pickups:
+                stop = stops.get(pickup.pk)
+                pickup.route_order = stop["order"] if stop else None
+                pickup.route_eta_minutes = stop["eta_minutes"] if stop else None
+                pickup.route_distance_km = stop["distance_km"] if stop else None
+                pickup.route_updated_at = now if stop else None
+            PassengerAssignment.objects.bulk_update(pickups, ["route_order", "route_eta_minutes", "route_distance_km", "route_updated_at"])
+        payload = _json_safe({"outing_vehicle": assignment.pk, "stops": [_route_payload(pickup) for pickup in pickups]})
+        channel_layer = get_channel_layer()
+        if channel_layer:
+            async_to_sync(channel_layer.group_send)(f"trip_{assignment.pk}", {"type": "route.update", "route": payload})
+        return Response(payload)
 

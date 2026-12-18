@@ -88,6 +88,7 @@ export default function LiveMapPage() {
   const [error, setError] = useState("");
   const [liveOutings, setLiveOutings] = useState(new Set());
   const socketSetRef = useRef(new Set());
+  const [myRoute, setMyRoute] = useState(null); // my place in the driver's planned pickup order
   const navigate = useNavigate();
 
   const load = useCallback(async () => {
@@ -131,6 +132,12 @@ export default function LiveMapPage() {
           location: tracking.find((row) => row.outing_vehicle === trip.outing_vehicle_id)?.location || trip.latest_location || null,
         }));
         setRows(normalized);
+        const ride = assignments.find((trip) => trip.my_pickup?.route_order);
+        setMyRoute(ride ? {
+          pickupId: ride.my_pickup.pickup_id, etaMinutes: ride.my_pickup.route_eta_minutes, distanceKm: ride.my_pickup.route_distance_km,
+          updatedAt: ride.my_pickup.route_updated_at,
+          stopsBefore: ride.passengers.filter((row) => row.pickup_status === "waiting" && row.route_order && row.route_order < ride.my_pickup.route_order).length,
+        } : (assignments[0]?.my_pickup ? { pickupId: assignments[0].my_pickup.pickup_id } : null));
         setPickups(assignments.flatMap((trip) => trip.passengers
           .filter((passenger) => passenger.pickup_latitude && passenger.pickup_longitude)
           .map((passenger) => ({
@@ -174,6 +181,19 @@ export default function LiveMapPage() {
       socket.onmessage = (message) => {
         try {
           const payload = JSON.parse(message.data);
+          if (payload.type === "route") {
+            setMyRoute((current) => {
+              if (!current?.pickupId) return current;
+              const stops = payload.route?.stops || [];
+              const mine = stops.find((stop) => stop.pickup_id === current.pickupId);
+              if (!mine?.route_order) return { pickupId: current.pickupId };
+              return {
+                pickupId: current.pickupId, etaMinutes: mine.route_eta_minutes, distanceKm: mine.route_distance_km, updatedAt: mine.route_updated_at,
+                stopsBefore: stops.filter((stop) => stop.route_order && stop.route_order < mine.route_order).length,
+              };
+            });
+            return;
+          }
           const updates = payload.type === "initial_locations" ? payload.locations : payload.type === "location" ? [payload.location] : [];
           if (!updates.length) return;
           // A pushed update has just arrived; the initial snapshot may be old, so it keeps its GPS time.
@@ -294,7 +314,7 @@ export default function LiveMapPage() {
                   <Popup><div className="map-popup"><strong>{pickup.self ? "Your pickup" : `Pickup · ${pickup.name}`}</strong><span>{pickup.address}</span>{pickup.status && <small>{pickup.status.replaceAll("_", " ")}</small>}</div></Popup>
                 </Marker>)}
               </MapContainer>}
-            {showEta && <ArrivalEstimate variant="map" carPoint={asPosition(liveRows[0].location)} pickupPoint={myPickup.position} />}
+            {showEta && <ArrivalEstimate variant="map" carPoint={asPosition(liveRows[0].location)} pickupPoint={myPickup.position} route={myRoute} />}
             {employeePaused && <div className="map-paused-banner" role="status"><strong>Driver's location paused</strong>
               <span>Last update {clockTime(employeePaused.location?.recorded_at)}. Waiting for the driver… The car moves again as soon as their phone is back on.</span></div>}
             {!loading && !liveRows.length && !pausedRows.length && !lastSeenRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>

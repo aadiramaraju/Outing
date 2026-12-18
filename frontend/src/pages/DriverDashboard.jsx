@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { apiRequest, pauseTripOnPageClose } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { directionsUrl } from "../lib/tracking.js";
+import { directionsUrl, timeRange } from "../lib/tracking.js";
+import { fullRouteUrl, usePickupRoute } from "../lib/route.js";
 
 const GPS_INTERVAL_MS = 8000;
 // Set when the driver switches location off by hand, so a page refresh keeps it off until next sign-in.
@@ -47,6 +48,7 @@ export default function DriverDashboard() {
   const [gpsError, setGpsError] = useState("");
   const [pageError, setPageError] = useState("");
   const [lastSentAt, setLastSentAt] = useState(null);
+  const [driverPoint, setDriverPoint] = useState(null); // last position sent, for the pickup order
   const watchIdRef = useRef(null);
   const intervalIdRef = useRef(null);
   const latestPositionRef = useRef(null);
@@ -127,6 +129,7 @@ export default function DriverDashboard() {
         }),
       });
       setLastSentAt(new Date());
+      setDriverPoint([position.coords.latitude, position.coords.longitude]);
       setGpsError("");
     } catch (error) {
       setGpsError(error.message || "The latest GPS update could not be sent.");
@@ -245,6 +248,9 @@ export default function DriverDashboard() {
     }
   }
 
+  // Suggested pickup order for the car whose location is on.
+  const route = usePickupRoute(trips.find((trip) => trip.outing_vehicle_id === sharingTrip), sharingTrip ? driverPoint : null);
+
   return (
     <main className="app-shell">
       <header className="app-topbar">
@@ -299,9 +305,32 @@ export default function DriverDashboard() {
 
                     <div className="passenger-section">
                       <div className="section-heading"><h3>Passenger pickups</h3><span>{trip.passengers.length} {trip.passengers.length === 1 ? "passenger" : "passengers"}</span></div>
-                      {trip.passengers.length ? <div className="pickup-list">{trip.passengers.map((passenger, index) => <div className="pickup-row" key={`${passenger.name}-${index}`}>
+                      {(() => {
+                        const tripRoute = route && route.tripId === trip.outing_vehicle_id ? route : null;
+                        const url = tripRoute ? fullRouteUrl(tripRoute.origin, tripRoute.plan) : null;
+                        const waitingCount = trip.passengers.filter((passenger) => passenger.pickup_status === "waiting").length;
+                        if (!waitingCount) return null;
+                        if (!tripRoute) return <p className="route-hint">{sharingTrip === trip.outing_vehicle_id ? "Working out the best pickup order…" : "Turn on live location to see the best pickup order."}</p>;
+                        return <div className="route-summary">
+                          <div><strong>Best pickup order</strong><span>{tripRoute.plan.length ? `About ${tripRoute.plan[tripRoute.plan.length - 1].totalKm.toFixed(1)} km to collect everyone · ${timeRange(tripRoute.plan[tripRoute.plan.length - 1].etaMinutes)}` : "Pin pickups on the map to plan the order"}</span></div>
+                          {url && <a className="route-open" href={url} target="_blank" rel="noreferrer">Open full route</a>}
+                        </div>;
+                      })()}
+                      {trip.passengers.length ? <div className="pickup-list">{(() => {
+                        // Waiting passengers in the suggested order, then unpinned ones, then those already done.
+                        const tripRoute = route && route.tripId === trip.outing_vehicle_id ? route : null;
+                        const rank = (passenger, index) => {
+                          if (passenger.pickup_status !== "waiting") return 1000 + index;
+                          const stop = tripRoute?.byPickup.get(passenger.pickup_id);
+                          return stop ? stop.order : 500 + index;
+                        };
+                        return trip.passengers.map((passenger, index) => ({ passenger, rank: rank(passenger, index) })).sort((a, b) => a.rank - b.rank)
+                          .map(({ passenger }) => ({ passenger, stop: tripRoute?.byPickup.get(passenger.pickup_id) }));
+                      })().map(({ passenger, stop }, index) => <div className={`pickup-row${stop?.order === 1 ? " is-next" : ""}`} key={passenger.pickup_id ?? `${passenger.name}-${index}`}>
                         <span className="pickup-index">{index + 1}</span>
-                        <div className="pickup-person"><strong>{passenger.name}</strong><span>{passenger.pickup_address || (passenger.pickup_latitude ? "Pinned on map" : "No pickup point set")}</span>
+                        <div className="pickup-person"><strong>{passenger.name}{stop?.order === 1 && <em className="next-tag">NEXT</em>}</strong>
+                          {stop && <b className="route-distance">{stop.order === 1 ? `${stop.legKm.toFixed(1)} km from you` : `+${stop.legKm.toFixed(1)} km after previous`}</b>}
+                          {!stop && passenger.pickup_status === "waiting" && !passenger.pickup_latitude && <b className="route-distance no-pin">No map pin · not in the order</b>}<span>{passenger.pickup_address || (passenger.pickup_latitude ? "Pinned on map" : "No pickup point set")}</span>
                           {directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address) && passenger.pickup_status === "waiting" &&
                             <a className="navigate-button" href={directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address)} target="_blank" rel="noreferrer">
                               <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</a>}</div>

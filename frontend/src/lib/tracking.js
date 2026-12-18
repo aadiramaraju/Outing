@@ -81,6 +81,22 @@ function describe(km, minutes, byRoad) {
   return { text: `Your car is ${timeRange(minutes)} away`, distance, minutes, byRoad };
 }
 
+// Estimate shared by the driver's planned route (includes the pickups before mine).
+// Fresh for 4 minutes; the time counts down from when it was planned.
+export const ROUTE_FRESH_MS = 240000;
+export function routeEstimate(route, now = Date.now()) {
+  if (!route || route.etaMinutes == null || !route.updatedAt) return null;
+  const age = now - Date.parse(route.updatedAt);
+  if (Number.isNaN(age) || age > ROUTE_FRESH_MS) return null;
+  const minutes = Math.max(0, route.etaMinutes - age / 60000);
+  const estimate = describe(route.distanceKm ?? 0, minutes, true);
+  if (route.stopsBefore > 0 && estimate.text.startsWith("Your car is")) {
+    estimate.text = `Your car is ${timeRange(Math.max(minutes, 1))} away`;
+  }
+  estimate.stopsBefore = route.stopsBefore;
+  return estimate;
+}
+
 // Arrival estimate by road, refreshed as the car moves (at most every 20 s); falls back to a
 // straight-line estimate scaled for roads when the router can't be reached.
 export function useArrivalEstimate(carPoint, pickupPoint) {

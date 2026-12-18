@@ -23,6 +23,14 @@ function timeLabel(value) {
   return value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
 
+// My place in the driver's planned pickup order, for the arrival estimate.
+function routeOf(trip) {
+  const mine = trip.my_pickup;
+  if (!mine?.route_order) return null;
+  const stopsBefore = trip.passengers.filter((row) => row.pickup_status === "waiting" && row.route_order && row.route_order < mine.route_order).length;
+  return { etaMinutes: mine.route_eta_minutes, distanceKm: mine.route_distance_km, updatedAt: mine.route_updated_at, stopsBefore };
+}
+
 export default function EmployeeDashboard() {
   const { user, signOut } = useAuth();
   // Admins open this page as "My ride" from the admin panel.
@@ -79,6 +87,16 @@ export default function EmployeeDashboard() {
               my_pickup: trip.my_pickup?.pickup_id === pickupId ? { ...trip.my_pickup, pickup_status: pickupStatus } : trip.my_pickup,
               passengers: trip.passengers.map((row) => row.pickup_id === pickupId ? { ...row, pickup_status: pickupStatus } : row),
             })));
+            return;
+          }
+          if (data.type === "route") {
+            // The driver's phone re-planned the pickup order.
+            const stops = new Map((data.route?.stops || []).map((stop) => [stop.pickup_id, stop]));
+            setTrips((current) => current.map((trip) => trip.outing_vehicle_id !== data.route?.outing_vehicle ? trip : {
+              ...trip,
+              passengers: trip.passengers.map((row) => ({ ...row, route_order: stops.get(row.pickup_id)?.route_order ?? null })),
+              my_pickup: trip.my_pickup ? { ...trip.my_pickup, ...(stops.get(trip.my_pickup.pickup_id) || { route_order: null, route_eta_minutes: null, route_distance_km: null, route_updated_at: null }) } : trip.my_pickup,
+            }));
             return;
           }
           const updates = data.type === "initial_locations" ? data.locations : data.type === "location" ? [data.location] : [];
@@ -139,7 +157,7 @@ export default function EmployeeDashboard() {
             <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
               <div className="employee-section-title pickup-location-row"><span className="employee-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><span className="eyebrow">YOUR PICKUP</span>{trip.my_pickup ? <address>{trip.my_pickup.pickup_address || "Pickup point not set yet"}</address> : <p className="pickup-missing">Your pickup location hasn’t been added yet. Please check with your outing admin.</p>}</div></div>
               {trip.trip_status === "active" && trip.my_pickup?.pickup_status === "waiting" && !isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) &&
-                <ArrivalEstimate carPoint={toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude)} pickupPoint={toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude)} />}
+                <ArrivalEstimate carPoint={toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude)} pickupPoint={toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude)} route={routeOf(trip)} />}
               {trip.my_pickup && <div className={`employee-pickup-footer${trip.my_pickup.pickup_time ? "" : " no-time"}`}>{trip.my_pickup.pickup_time && <div><small>PICKUP TIME</small><strong>{timeLabel(trip.my_pickup.pickup_time)}</strong></div>}
                   <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span></div>}
             </section>

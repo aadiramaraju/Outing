@@ -340,3 +340,13 @@ a{color:inherit;text-decoration:none}
 /* driver: open Google Maps directions to a passenger's pickup */
 .driver-wrap .pickup-person .navigate-button{display:inline-flex;align-items:center;gap:5px;width:auto;margin-top:7px;padding:5px 11px;border:1px solid #bfe0f2;border-radius:8px;background:#eef7fd;color:#1f6aa5;font-size:11.5px;font-weight:700;text-decoration:none;white-space:nowrap}
 .driver-wrap .pickup-person .navigate-button:hover{background:#e1f0fb}
+/* driver: suggested pickup order */
+.driver-wrap .route-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:10px 12px;border:1px solid #bfe0f2;border-radius:11px;background:#f1f8fd}
+.driver-wrap .route-summary strong{display:block;color:#1f4f75;font-size:13px}
+.driver-wrap .route-summary span{color:#4f6f88;font-size:11.5px}
+.driver-wrap .route-open{flex:none;padding:7px 12px;border-radius:9px;background:#1f6aa5;color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
+.driver-wrap .route-hint{margin:0 0 10px;color:#6b7785;font-size:12px}
+.driver-wrap .pickup-row.is-next{box-shadow:0 0 0 2px #7cc3ad inset}
+.driver-wrap .pickup-person .next-tag{margin-left:7px;padding:2px 6px;border-radius:5px;background:#147d73;color:#fff;font-size:9px;font-style:normal;font-weight:800;letter-spacing:.6px;vertical-align:middle}
+.driver-wrap .pickup-person .route-distance{display:block;margin-top:3px;color:#1f6aa5;font-size:12px;font-weight:700}
+.driver-wrap .pickup-person .route-distance.no-pin{color:#9a6b1c;font-weight:600}

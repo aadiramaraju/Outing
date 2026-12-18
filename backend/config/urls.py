@@ -6,7 +6,7 @@ from outing.views import (
     DriverViewSet, EmployeeViewSet, LoginView, LogoutView, MyOutingView, OutingViewSet,
     LocationUpdateView, LatestLocationsView, OutingTrackingView, OutingVehicleViewSet,
     PassengerAssignmentViewSet, TokenRefreshView, TripPauseView, TripStartView, TripStopView, VehicleViewSet,
-    PickupStatusView,
+    PickupStatusView, RouteOrderView,
 )
 
 router = DefaultRouter()
@@ -34,6 +34,7 @@ urlpatterns = [
     path("api/tracking/stop/", TripStopView.as_view(), name="tracking-stop"),
     path("api/tracking/pause/", TripPauseView.as_view(), name="tracking-pause"),
     path("api/tracking/latest/", LatestLocationsView.as_view(), name="tracking-latest"),
+    path("api/tracking/route/", RouteOrderView.as_view(), name="tracking-route"),
     path("api/tracking/outing/<int:outing_id>/", OutingTrackingView.as_view(), name="tracking-outing"),
     path("api/pickups/<int:pickup_id>/status/", PickupStatusView.as_view(), name="pickup-status"),
     path("api/", include(router.urls)),
