@@ -69,7 +69,8 @@ const isShortMapsLink = (text) => /(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(tex
 // The map is already centred on the city, so "mindspace hyderabad" searches better as "mindspace".
 function withoutCity(text) {
   const trimmed = text.replace(/\b(hyderabad|secunderabad|telangana|india)\b/gi, " ").replace(/[\s,]+/g, " ").trim();
-  return trimmed || text;
+  // Keep the name when it is the place itself: "Secunderabad Railway Station" is not just "Railway Station".
+  return withoutExtraWords(trimmed) ? trimmed : text;
 }
 
 // Words people add that the free map doesn't use in names: "raidurg metro" is mapped as "Raidurg".
@@ -77,7 +78,7 @@ const EXTRA_WORDS = /\b(metro|station|stn|railway|bus\s*stop|stop|near|opp|oppos
 function withoutExtraWords(text) {
   return text.replace(EXTRA_WORDS, " ").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
 }
-const STATION_KINDS = new Set(["station", "stop", "halt", "subway_entrance", "platform", "stop_position"]);
+const STATION_KINDS = new Set(["station", "train_station", "stop", "halt", "subway_entrance", "platform", "stop_position"]);
 const MAX_KM = 300; // pickups are around the office, not in another state
 
 function kmBetween([lat1, lng1], [lat2, lng2]) {
@@ -93,13 +94,15 @@ async function searchPlaces(rawText, near, wantsStation = false) {
   try {
     const data = await getJson(`${PHOTON}/api/?limit=8&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
     found = (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
-      .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]], kind: feature.properties?.osm_value }));
+      .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]], kind: feature.properties?.osm_value, road: feature.properties?.osm_key === "highway" && !STATION_KINDS.has(feature.properties?.osm_value) }));
   } catch {
     const data = await getJson(`${NOMINATIM}/search?format=jsonv2&limit=6&countrycodes=in&q=${encodeURIComponent(text)}`);
     found = data.map((result) => ({ id: `n${result.place_id}`, label: shortName(result.display_name), point: [Number(result.lat), Number(result.lon)], kind: result.type }));
   }
   const nearby = found.filter((result) => kmBetween(result.point, near) <= MAX_KM);
-  if (wantsStation) nearby.sort((a, b) => Number(STATION_KINDS.has(b.kind)) - Number(STATION_KINDS.has(a.kind)));
+  // "Inorbit Mall" should list the mall before "Inorbit Mall Road"; stations first when one was asked for.
+  const rank = (result) => (wantsStation && STATION_KINDS.has(result.kind) ? 0 : result.road ? 2 : 1);
+  nearby.sort((a, b) => rank(a) - rank(b));
   return nearby.slice(0, 6);
 }
 
@@ -184,8 +187,11 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
       const wantsStation = /\b(metro|station|stn|railway|bus\s*stop|stop)\b/i.test(text);
       let data = [];
       for (const attempt of attempts) {
-        data = await searchPlaces(attempt, point || center, wantsStation);
-        if (data.length) break;
+        const found = await searchPlaces(attempt, point || center, wantsStation);
+        if (!data.length) data = found;
+        // Asked for a station but only got e.g. "Station Road": keep trying, then put stations on top.
+        if (wantsStation && !found.some((result) => STATION_KINDS.has(result.kind))) continue;
+        if (found.length) { data = wantsStation ? [...found, ...data.filter((old) => !found.some((result) => result.id === old.id))].slice(0, 6) : found; break; }
       }
       setResults(data);
       if (!data.length) setMessage("Not found on the free map. Tip: find it in Google Maps, copy its coordinates (like 17.4435, 78.3772) and paste them here, or tap the map.");
