@@ -209,6 +209,21 @@ class PassengerAssignmentViewSet(AdminModelViewSet):
     ).all()
     serializer_class = PassengerAssignmentSerializer
 
+    # Pickup points and seats change here: tell the open employee, driver and map screens to reload.
+    def perform_create(self, serializer):
+        passenger = serializer.save()
+        _broadcast_pickups_changed(passenger.outing_vehicle_id)
+
+    def perform_update(self, serializer):
+        before = serializer.instance.outing_vehicle_id
+        passenger = serializer.save()
+        _broadcast_pickups_changed(before, passenger.outing_vehicle_id)
+
+    def perform_destroy(self, instance):
+        vehicle_id = instance.outing_vehicle_id
+        instance.delete()
+        _broadcast_pickups_changed(vehicle_id)
+
     def get_queryset(self):
         queryset = super().get_queryset()
         outing_id = self.request.query_params.get("outing")
@@ -250,6 +265,16 @@ def _location_payload(trip):
 def _json_safe(payload):
     """Turn datetimes/decimals into plain JSON values so channel layers and sockets can send them."""
     return json.loads(json.dumps(payload, cls=DjangoJSONEncoder))
+
+
+def _broadcast_pickups_changed(*outing_vehicle_ids):
+    channel_layer = get_channel_layer()
+    if not channel_layer:
+        return
+    for vehicle_id in {vehicle_id for vehicle_id in outing_vehicle_ids if vehicle_id}:
+        transaction.on_commit(lambda vehicle_id=vehicle_id: async_to_sync(channel_layer.group_send)(
+            f"trip_{vehicle_id}", {"type": "pickups.changed", "outing_vehicle": vehicle_id}
+        ))
 
 
 def _broadcast_trip(trip):

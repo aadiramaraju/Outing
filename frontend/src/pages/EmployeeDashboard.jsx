@@ -51,8 +51,9 @@ export default function EmployeeDashboard() {
   const [error, setError] = useState("");
   const [connectedOutings, setConnectedOutings] = useState(new Set());
 
-  const loadTrips = useCallback(async () => {
-    setLoading(true);
+  // quiet: refresh in the background (e.g. the admin moved a pickup point) without the loading screen.
+  const loadTrips = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError("");
     try { setTrips(await apiRequest("/assignments/my-outing/")); }
     catch (requestError) { setError(requestError.message || "Your outing details could not be loaded."); }
@@ -87,6 +88,10 @@ export default function EmployeeDashboard() {
               my_pickup: trip.my_pickup?.pickup_id === pickupId ? { ...trip.my_pickup, pickup_status: pickupStatus } : trip.my_pickup,
               passengers: trip.passengers.map((row) => row.pickup_id === pickupId ? { ...row, pickup_status: pickupStatus } : row),
             })));
+            return;
+          }
+          if (data.type === "pickups_changed") {
+            loadTrips(true);
             return;
           }
           if (data.type === "route") {

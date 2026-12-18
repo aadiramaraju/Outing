@@ -56,6 +56,9 @@ class OutingLocationConsumer(AsyncJsonWebsocketConsumer):
     async def pickup_status(self, event):
         await self.send_json({"type": "pickup", "pickup": event["pickup"]})
 
+    async def pickups_changed(self, event):
+        await self.send_json({"type": "pickups_changed", "outing_vehicle": event["outing_vehicle"]})
+
     async def route_update(self, event):
         await self.send_json({"type": "route", "route": event["route"]})
 

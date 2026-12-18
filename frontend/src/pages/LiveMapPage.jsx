@@ -91,8 +91,8 @@ export default function LiveMapPage() {
   const [myRoute, setMyRoute] = useState(null); // my place in the driver's planned pickup order
   const navigate = useNavigate();
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError("");
     try {
       const trackingPromise = apiRequest("/tracking/latest/");
@@ -156,6 +156,8 @@ export default function LiveMapPage() {
   }, [isAdmin]);
 
   useEffect(() => { load(); }, [load]);
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   const outingKey = useMemo(() => [...new Set(rows.map((row) => row.outing_id))].sort((a, b) => a - b).join(","), [rows]);
 
@@ -181,6 +183,10 @@ export default function LiveMapPage() {
       socket.onmessage = (message) => {
         try {
           const payload = JSON.parse(message.data);
+          if (payload.type === "pickups_changed") {
+            loadRef.current(true);
+            return;
+          }
           if (payload.type === "route") {
             setMyRoute((current) => {
               if (!current?.pickupId) return current;
@@ -279,7 +285,7 @@ export default function LiveMapPage() {
             {isAdmin && <p className="muted">See assigned cars and follow active trips.</p>}</div>
           <div className="map-heading-actions">
             <div className={`connection-pill ${liveOutings.size ? "connection-live" : ""}`}><span />{liveOutings.size ? "Live" : "Connecting"}</div>
-            {!isAdmin && <button className="map-refresh-small" onClick={load} disabled={loading} aria-label="Refresh">{loading ? "…" : "↻"}</button>}
+            {!isAdmin && <button className="map-refresh-small" onClick={() => load()} disabled={loading} aria-label="Refresh">{loading ? "…" : "↻"}</button>}
           </div>
         </div>
 
@@ -288,7 +294,7 @@ export default function LiveMapPage() {
           <div><small>{isAdmin ? "ASSIGNED CARS" : "YOUR CAR"}</small><strong>{rows.length}</strong></div>
           <div><small>LOCATION ON</small><strong>{activeCount}</strong></div>
           <div><small>LOCATION OFF</small><strong>{rows.length - activeCount}</strong></div>
-          <div className="map-refresh"><button onClick={load} disabled={loading}>{loading ? "Updating…" : "↻ Refresh"}</button></div>
+          <div className="map-refresh"><button onClick={() => load()} disabled={loading}>{loading ? "Updating…" : "↻ Refresh"}</button></div>
         </div>}
 
         <div className={`map-content-grid${isAdmin ? "" : " map-only"}`}>

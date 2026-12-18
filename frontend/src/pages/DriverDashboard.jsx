@@ -55,8 +55,8 @@ export default function DriverDashboard() {
   const sendingRef = useRef(false);
   const autoStartAttemptedRef = useRef(false);
 
-  const loadTrips = useCallback(async () => {
-    setLoading(true);
+  const loadTrips = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setPageError("");
     try {
       const result = await apiRequest("/assignments/my-outing/");
@@ -69,6 +69,17 @@ export default function DriverDashboard() {
   }, []);
 
   useEffect(() => { loadTrips(); }, [loadTrips]);
+
+  // Pick up pickup points the admin changes: every 30 seconds and when the driver comes back to the page.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") loadTrips(true); };
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [loadTrips]);
 
   const stopBrowserWatcher = useCallback(() => {
     if (watchIdRef.current !== null) navigator.geolocation?.clearWatch(watchIdRef.current);
