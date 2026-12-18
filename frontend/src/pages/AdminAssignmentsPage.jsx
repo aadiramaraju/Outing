@@ -447,7 +447,7 @@ export default function AdminAssignmentsPage() {
             const groupCells = <>
               <td rowSpan={span}>{outing?.name || "—"}</td>
               <td rowSpan={span} className="table-primary">{carById.get(assignment.vehicle)?.name || "—"}</td>
-              <td rowSpan={span}>{driverNameOf(assignment)}</td>
+              <td rowSpan={span}>{driverNameOf(assignment)}{driverEmployeeOf(assignment)?.employee_id && <small className="table-subtext">{driverEmployeeOf(assignment).employee_id}</small>}</td>
             </>;
             const actionCell = <td rowSpan={span}>{closed ? <span className="table-subtext">Locked</span> : <div className="table-actions">
               <button onClick={() => startEdit(assignment)}>Edit</button>
