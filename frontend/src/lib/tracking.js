@@ -55,13 +55,30 @@ const TRAFFIC_FACTOR = 1.35;
 const MIN_ROUTE_INTERVAL_MS = 20000;
 
 function formatDistance(km) {
-  return km < 1 ? `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m` : `${km.toFixed(1)} km`;
+  if (km < 1) return `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m`;
+  return km >= 10 ? `${Math.round(km)} km` : `${km.toFixed(1).replace(/\.0$/, "")} km`;
+}
+
+// Time as an honest range (about ±15%) that narrows as the car gets closer:
+// "30–40 min" far away, "12–16 min" mid-way, "5–8 min" close, then "a few minutes" and "now".
+export function timeRange(minutes) {
+  let low = Math.max(1, Math.floor(minutes * 0.85));
+  let high = Math.ceil(minutes * 1.15);
+  if (high - low < 2) high = low + 2;
+  if (high > 30) {
+    // Far away: clean steps of 5 minutes.
+    low = Math.round((minutes * 0.85) / 5) * 5;
+    high = Math.round((minutes * 1.15) / 5) * 5;
+    if (high <= low) high = low + 5;
+  }
+  return `${low}–${high} min`;
 }
 
 function describe(km, minutes, byRoad) {
   const distance = formatDistance(km);
   if (km < 0.15) return { text: "Your car is arriving now", distance, minutes: 0, byRoad };
-  return { text: `Your car is about ${Math.max(1, Math.round(minutes))} min away`, distance, minutes, byRoad };
+  if (km < 1) return { text: "Your car is arriving in a few minutes", distance, minutes, byRoad };
+  return { text: `Your car is ${timeRange(minutes)} away`, distance, minutes, byRoad };
 }
 
 // Arrival estimate by road, refreshed as the car moves (at most every 20 s); falls back to a
