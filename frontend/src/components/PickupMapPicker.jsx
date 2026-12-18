@@ -73,6 +73,22 @@ function withoutCity(text) {
   return withoutExtraWords(trimmed) ? trimmed : text;
 }
 
+// How people type well-known Hyderabad names vs how the free map spells them.
+const SPELLINGS = [
+  [/\bhi[\s-]?tech?\b/gi, "hitec"],
+  [/\bnex[aeu]s+\b|\bnexsus\b/gi, "nexus"],
+  [/\bsarath\b/gi, "sarat"],
+  [/\bamb(\s+(mall|cinemas?))?\b/gi, "amb cinemas"],
+  [/\b(sujana\s*forum|forum\s*sujana)(\s*mall)?\b/gi, "forum mall"],
+  [/\bcyber\s*tower\b/gi, "cyber towers"],
+  [/\bin\s*orbit\b/gi, "inorbit"],
+  [/\bshilpa\s*ramam\b/gi, "shilparamam"],
+  [/\bmind\s*space\b/gi, "mindspace"],
+];
+function fixSpelling(text) {
+  return SPELLINGS.reduce((result, [pattern, fixed]) => result.replace(pattern, fixed), text);
+}
+
 // Words people add that the free map doesn't use in names: "raidurg metro" is mapped as "Raidurg".
 const EXTRA_WORDS = /\b(metro|station|stn|railway|bus\s*stop|stop|near|opp|opposite|beside|behind|back\s*side|gate|signal|junction)\b/gi;
 function withoutExtraWords(text) {
@@ -92,7 +108,7 @@ async function searchPlaces(rawText, near, wantsStation = false) {
   const text = withoutCity(rawText);
   let found;
   try {
-    const data = await getJson(`${PHOTON}/api/?limit=8&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
+    const data = await getJson(`${PHOTON}/api/?limit=15&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
     found = (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
       .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]], kind: feature.properties?.osm_value, road: feature.properties?.osm_key === "highway" && !STATION_KINDS.has(feature.properties?.osm_value) }));
   } catch {
@@ -129,6 +145,7 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
   const [results, setResults] = useState([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [notFound, setNotFound] = useState("");
   const addressTouched = useRef(Boolean(initial?.address));
 
   // Without a saved pin, start the map where the admin is (if the browser allows it).
@@ -147,6 +164,7 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     setPoint(next);
     setResults([]);
     setMessage("");
+    setNotFound("");
     if (label) {
       if (!addressTouched.current) setAddress(label);
       return;
@@ -178,11 +196,13 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     }
     setBusy(true);
     setMessage("");
+    setNotFound("");
     try {
       // Long addresses pasted from elsewhere often fail as a whole: retry with the first parts only.
-      const parts = text.split(",").map((part) => part.trim()).filter(Boolean);
+      const fixed = fixSpelling(text);
+      const parts = fixed.split(",").map((part) => part.trim()).filter(Boolean);
       // Then without words like "metro" or "near" that the free map leaves out of names.
-      const firstTry = [text, parts.slice(0, 2).join(", "), parts[0]];
+      const firstTry = [fixed, parts.slice(0, 2).join(", "), parts[0], text];
       const attempts = [...new Set([...firstTry, ...firstTry.map(withoutExtraWords)].filter(Boolean))];
       const wantsStation = /\b(metro|station|stn|railway|bus\s*stop|stop)\b/i.test(text);
       let data = [];
@@ -194,7 +214,7 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
         if (found.length) { data = wantsStation ? [...found, ...data.filter((old) => !found.some((result) => result.id === old.id))].slice(0, 6) : found; break; }
       }
       setResults(data);
-      if (!data.length) setMessage("Not found on the free map. Tip: find it in Google Maps, copy its coordinates (like 17.4435, 78.3772) and paste them here, or tap the map.");
+      setNotFound(data.length ? "" : text);
     } catch {
       setMessage("Place search isn't available right now. You can still tap the map to drop the pin.");
     } finally {
@@ -221,6 +241,9 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
       {results.length > 0 && <ul className="picker-results">{results.map((result) => <li key={result.id}>
         <button type="button" onClick={() => { setCenter(result.point); place(result.point, result.label); }}>{result.label}</button></li>)}</ul>}
       {message && <p className="picker-message">{message}</p>}
+      {notFound && <p className="picker-message">
+        Not on the free map. <a href={`https://www.google.com/maps/search/${encodeURIComponent(`${notFound}, Hyderabad`)}`} target="_blank" rel="noreferrer">Search “{notFound}” in Google Maps</a>, copy its Plus Code or numbers (like 17.4435, 78.3772) and paste them here. Or tap the map.
+      </p>}
 
       <div className="picker-map">
         <MapContainer center={center} zoom={start ? 16 : 13} scrollWheelZoom className="picker-leaflet">
