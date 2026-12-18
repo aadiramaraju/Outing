@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { arrivalEstimate, clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
+import { clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
+import ArrivalEstimate from "../components/ArrivalEstimate.jsx";
 import "../employee.css";
 import "../live-map.css";
 
@@ -137,13 +138,8 @@ export default function EmployeeDashboard() {
           <div className="employee-trip-columns">
             <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
               <div className="employee-section-title pickup-location-row"><span className="employee-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><span className="eyebrow">YOUR PICKUP</span>{trip.my_pickup ? <address>{trip.my_pickup.pickup_address || "Pickup point not set yet"}</address> : <p className="pickup-missing">Your pickup location hasn’t been added yet. Please check with your outing admin.</p>}</div></div>
-              {(() => {
-                const pausedNow = isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now);
-                const eta = trip.trip_status === "active" && !pausedNow && trip.my_pickup?.pickup_status === "waiting"
-                  ? arrivalEstimate(toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude), toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude))
-                  : null;
-                return eta && <div className="employee-eta" role="status"><span aria-hidden="true">🚐</span><div><strong>{eta.text}</strong><small>{eta.distance} away · estimate</small></div></div>;
-              })()}
+              {trip.trip_status === "active" && trip.my_pickup?.pickup_status === "waiting" && !isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) &&
+                <ArrivalEstimate carPoint={toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude)} pickupPoint={toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude)} />}
               {trip.my_pickup && <div className={`employee-pickup-footer${trip.my_pickup.pickup_time ? "" : " no-time"}`}>{trip.my_pickup.pickup_time && <div><small>PICKUP TIME</small><strong>{timeLabel(trip.my_pickup.pickup_time)}</strong></div>}
                   <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span></div>}
             </section>

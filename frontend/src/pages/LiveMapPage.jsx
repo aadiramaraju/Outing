@@ -6,7 +6,8 @@ import "leaflet/dist/leaflet.css";
 import "../live-map.css";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { arrivalEstimate, clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
+import { clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
+import ArrivalEstimate from "../components/ArrivalEstimate.jsx";
 
 const DEFAULT_CENTER = [12.9716, 77.5946];
 const WS_PROTOCOL = window.location.protocol === "https:" ? "wss" : "ws";
@@ -237,7 +238,7 @@ export default function LiveMapPage() {
   const coordinates = [...liveRows, ...pausedRows, ...lastSeenRows].map((row) => asPosition(row.location)).concat(pickups.map((pickup) => pickup.position));
   // Employee view: rough arrival time from the live car to my pickup, until I am picked up.
   const myPickup = !isAdmin ? pickups.find((pickup) => pickup.self) : null;
-  const eta = myPickup && myPickup.status === "waiting" && liveRows[0] ? arrivalEstimate(asPosition(liveRows[0].location), myPickup.position) : null;
+  const showEta = Boolean(myPickup && myPickup.status === "waiting" && liveRows[0]);
   const employeePaused = !isAdmin && !liveRows.length && pausedRows.length ? pausedRows[0] : null;
   const center = coordinates[0] || DEFAULT_CENTER;
   const activeCount = rows.filter((row) => row.status === "active").length;
@@ -293,7 +294,7 @@ export default function LiveMapPage() {
                   <Popup><div className="map-popup"><strong>{pickup.self ? "Your pickup" : `Pickup · ${pickup.name}`}</strong><span>{pickup.address}</span>{pickup.status && <small>{pickup.status.replaceAll("_", " ")}</small>}</div></Popup>
                 </Marker>)}
               </MapContainer>}
-            {eta && <div className="map-eta-chip" role="status"><strong>{eta.text}</strong><span>{eta.distance} · estimate</span></div>}
+            {showEta && <ArrivalEstimate variant="map" carPoint={asPosition(liveRows[0].location)} pickupPoint={myPickup.position} />}
             {employeePaused && <div className="map-paused-banner" role="status"><strong>Driver's location paused</strong>
               <span>Last update {clockTime(employeePaused.location?.recorded_at)}. Waiting for the driver… The car moves again as soon as their phone is back on.</span></div>}
             {!loading && !liveRows.length && !pausedRows.length && !lastSeenRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>

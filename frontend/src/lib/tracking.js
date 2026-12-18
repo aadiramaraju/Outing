@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // The driver's phone sends a location every 8 seconds. If nothing arrives for this long while
 // location is "on", the phone has gone quiet (screen off, no signal, battery) and the car is paused.
@@ -47,6 +47,61 @@ export function distanceKm([lat1, lng1], [lat2, lng2]) {
   const dLng = rad(lng2 - lng1);
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// Road distance and drive time from the free OSRM demo router (no traffic data, so time is padded).
+const ROUTER = "https://router.project-osrm.org/route/v1/driving";
+const TRAFFIC_FACTOR = 1.35;
+const MIN_ROUTE_INTERVAL_MS = 20000;
+
+function formatDistance(km) {
+  return km < 1 ? `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m` : `${km.toFixed(1)} km`;
+}
+
+function describe(km, minutes, byRoad) {
+  const distance = formatDistance(km);
+  if (km < 0.15) return { text: "Your car is arriving now", distance, minutes: 0, byRoad };
+  return { text: `Your car is about ${Math.max(1, Math.round(minutes))} min away`, distance, minutes, byRoad };
+}
+
+// Arrival estimate by road, refreshed as the car moves (at most every 20 s); falls back to a
+// straight-line estimate scaled for roads when the router can't be reached.
+export function useArrivalEstimate(carPoint, pickupPoint) {
+  const [road, setRoad] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const last = useRef({ key: "", at: 0 });
+  // ~100 m steps, so small GPS jitter does not trigger new requests.
+  const key = carPoint && pickupPoint
+    ? `${carPoint[0].toFixed(3)},${carPoint[1].toFixed(3)}>${pickupPoint[0].toFixed(5)},${pickupPoint[1].toFixed(5)}` : "";
+
+  useEffect(() => {
+    if (!key) { setRoad(null); return undefined; }
+    const pickupChanged = !last.current.key.endsWith(key.slice(key.indexOf(">")));
+    if (key === last.current.key) return undefined;
+    const wait = MIN_ROUTE_INTERVAL_MS - (Date.now() - last.current.at);
+    if (!pickupChanged && wait > 0) {
+      // Too soon after the last request: ask again once the interval has passed.
+      const again = window.setTimeout(() => setRetry((value) => value + 1), wait);
+      return () => window.clearTimeout(again);
+    }
+    last.current = { key, at: Date.now() };
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    fetch(`${ROUTER}/${carPoint[1]},${carPoint[0]};${pickupPoint[1]},${pickupPoint[0]}?overview=false`, { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then((data) => {
+        const route = data?.routes?.[0];
+        setRoad(route ? { key, km: route.distance / 1000, minutes: (route.duration / 60) * TRAFFIC_FACTOR } : null);
+      })
+      .catch(() => { if (!controller.signal.aborted) setRoad(null); })
+      .finally(() => window.clearTimeout(timer));
+    return () => { window.clearTimeout(timer); };
+  }, [key, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!carPoint || !pickupPoint) return null;
+  if (road) return describe(road.km, road.minutes, true);
+  const km = distanceKm(carPoint, pickupPoint) * ROAD_FACTOR;
+  return describe(km, (km / CITY_SPEED_KMH) * 60, false);
 }
 
 // Rough arrival estimate from the car to a pickup point, e.g. { text: "About 8 min away", distance: "3.2 km" }.
