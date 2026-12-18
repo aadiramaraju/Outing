@@ -48,8 +48,32 @@ function photonLabel(properties = {}) {
 }
 const shortName = (displayName = "") => displayName.split(",").slice(0, 4).join(",").trim();
 
+// Coordinates or a Google Maps link pasted into the search box, e.g. "17.4435, 78.3772",
+// ".../@17.4435,78.3772,17z", "...?q=17.4435,78.3772" or "...!3d17.4435!4d78.3772".
+function pastedPoint(text) {
+  const patterns = [/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    /[?&](?:q|ll|query|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i, /^\s*(-?\d{1,2}\.\d+)\s*[,\s]\s*(-?\d{1,3}\.\d+)\s*$/];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) {
+      const lat = Number(match[1]);
+      const lng = Number(match[2]);
+      if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return [lat, lng];
+    }
+  }
+  return null;
+}
+const isShortMapsLink = (text) => /(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(text);
+
+// The map is already centred on the city, so "mindspace hyderabad" searches better as "mindspace".
+function withoutCity(text) {
+  const trimmed = text.replace(/\b(hyderabad|secunderabad|telangana|india)\b/gi, " ").replace(/[\s,]+/g, " ").trim();
+  return trimmed || text;
+}
+
 // Returns [{ id, label, point: [lat, lng] }].
-async function searchPlaces(text, near) {
+async function searchPlaces(rawText, near) {
+  const text = withoutCity(rawText);
   try {
     const data = await getJson(`${PHOTON}/api/?limit=6&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
     return (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
@@ -117,12 +141,23 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
   async function search() {
     const text = query.trim();
     if (!text) return;
+    const pasted = pastedPoint(text);
+    if (pasted) {
+      setCenter(pasted);
+      place(pasted);
+      setMessage("Pin placed from the coordinates you pasted.");
+      return;
+    }
+    if (isShortMapsLink(text)) {
+      setMessage("Short Google Maps links can't be read here. In Google Maps, long-press (or right-click) the place, copy the numbers like 17.4435, 78.3772, and paste them here.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
       const data = await searchPlaces(text, point || center);
       setResults(data);
-      if (!data.length) setMessage("No places found. Try a nearby landmark, or tap the map.");
+      if (!data.length) setMessage("Not found on the free map. Tip: find it in Google Maps, copy its coordinates (like 17.4435, 78.3772) and paste them here, or tap the map.");
     } catch {
       setMessage("Place search isn't available right now. You can still tap the map to drop the pin.");
     } finally {
@@ -142,7 +177,7 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
         <button type="button" className="picker-close" onClick={onClose} aria-label="Close">×</button></header>
 
       <div className="picker-search">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search area, landmark, building…" autoFocus
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search a place, or paste Google Maps coordinates / link" autoFocus
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); search(); } }} />
         <button type="button" onClick={search} disabled={busy || !query.trim()}>{busy ? "Searching…" : "Search"}</button>
       </div>
