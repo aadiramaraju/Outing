@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import "../live-map.css";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { arrivalEstimate, clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
 
 const DEFAULT_CENTER = [12.9716, 77.5946];
 const WS_PROTOCOL = window.location.protocol === "https:" ? "wss" : "ws";
@@ -23,6 +24,13 @@ const lastSeenIcon = (recordedAt) => L.divIcon({
   html: `<span>🚐</span><em>Last seen ${shortTime(recordedAt)}</em>`,
   iconSize: [38, 38], iconAnchor: [19, 19],
 });
+// Location is on but the driver's phone stopped sending (screen off, no signal).
+const pausedIcon = (recordedAt) => L.divIcon({
+  className: "map-car-icon map-car-off map-car-paused",
+  html: `<span>🚐</span><em>Signal lost · ${shortTime(recordedAt)}</em>`,
+  iconSize: [38, 38], iconAnchor: [19, 19],
+});
+const myPickupIcon = L.divIcon({ className: "map-pickup-icon map-pickup-mine", html: "<span>📍</span>", iconSize: [30, 30], iconAnchor: [15, 28] });
 const pickupIcon = L.divIcon({ className: "map-pickup-icon", html: "<span>●</span>", iconSize: [24, 24], iconAnchor: [12, 12] });
 
 function normalizeRows(trackingRows, assignments = [], outingMap = new Map(), vehicleMap = new Map(), driverMap = new Map()) {
@@ -87,15 +95,27 @@ export default function LiveMapPage() {
     try {
       const trackingPromise = apiRequest("/tracking/latest/");
       if (isAdmin) {
-        const [assignments, outings, vehicles, drivers, tracking] = await Promise.all([
+        const [assignments, outings, vehicles, drivers, tracking, passengerRows, employeeRows] = await Promise.all([
           apiRequest("/assignments/vehicle/"), apiRequest("/outings/"),
           apiRequest("/vehicles/"), apiRequest("/drivers/"), trackingPromise,
+          apiRequest("/assignments/passenger/"), apiRequest("/employees/"),
         ]);
         const outingMap = new Map(outings.map((item) => [item.id, item]));
         const vehicleMap = new Map(vehicles.map((item) => [item.id, item]));
         const driverMap = new Map(drivers.map((item) => [item.id, item]));
         setRows(normalizeRows(tracking, assignments, outingMap, vehicleMap, driverMap));
-        setPickups([]);
+        const employeeMap = new Map(employeeRows.map((item) => [item.id, item]));
+        const liveAssignmentIds = new Set(assignments.map((item) => item.id));
+        setPickups(passengerRows
+          .filter((passenger) => liveAssignmentIds.has(passenger.outing_vehicle) && toPoint(passenger.pickup_latitude, passenger.pickup_longitude))
+          .map((passenger) => {
+            const employee = employeeMap.get(passenger.employee);
+            return {
+              name: [employee?.first_name, employee?.last_name].filter(Boolean).join(" ") || employee?.username || "Passenger",
+              address: passenger.pickup_address, status: passenger.pickup_status, self: false,
+              position: toPoint(passenger.pickup_latitude, passenger.pickup_longitude),
+            };
+          }));
       } else {
         const [assignments, tracking] = await Promise.all([
           apiRequest("/assignments/my-outing/"), trackingPromise,
@@ -115,6 +135,8 @@ export default function LiveMapPage() {
           .map((passenger) => ({
             name: passenger.name,
             address: passenger.pickup_address,
+            status: passenger.pickup_status,
+            self: Boolean(passenger.is_self),
             position: [Number(passenger.pickup_latitude), Number(passenger.pickup_longitude)],
           }))));
       }
@@ -153,9 +175,13 @@ export default function LiveMapPage() {
           const payload = JSON.parse(message.data);
           const updates = payload.type === "initial_locations" ? payload.locations : payload.type === "location" ? [payload.location] : [];
           if (!updates.length) return;
+          // A pushed update has just arrived; the initial snapshot may be old, so it keeps its GPS time.
+          const receivedAt = payload.type === "location" ? Date.now() : undefined;
           setRows((current) => current.map((row) => {
             const update = updates.find((item) => item.outing_vehicle === row.outing_vehicle);
-            return update ? { ...row, ...update } : row;
+            if (!update) return row;
+            const moved = update.location && update.location?.recorded_at !== row.location?.recorded_at;
+            return { ...row, ...update, receivedAt: moved && receivedAt ? receivedAt : row.receivedAt };
           }));
         } catch {
           // Ignore malformed socket frames and keep the map connection alive.
@@ -201,11 +227,18 @@ export default function LiveMapPage() {
     navigate(ridePath, { replace: true, state: { mapClosed: true } });
   }, [isAdmin, loading, error, anyLive, navigate, ridePath]);
 
-  // Only cars whose driver is sharing right now get a marker; the admin list still shows every car.
-  const liveRows = rows.filter((row) => asPosition(row.location) && row.status === "active");
+  const now = useNow(5000);
+  const paused = (row) => isPaused(row.status, row.location, row.receivedAt, now);
+  // Green markers: location on and updates arriving. Paused: location on but the phone went quiet.
+  const liveRows = rows.filter((row) => asPosition(row.location) && row.status === "active" && !paused(row));
+  const pausedRows = rows.filter((row) => asPosition(row.location) && row.status === "active" && paused(row));
   // Admins also see where cars with location off were last seen (grey markers).
   const lastSeenRows = isAdmin ? rows.filter((row) => asPosition(row.location) && row.status !== "active") : [];
-  const coordinates = [...liveRows, ...lastSeenRows].map((row) => asPosition(row.location)).concat(pickups.map((pickup) => pickup.position));
+  const coordinates = [...liveRows, ...pausedRows, ...lastSeenRows].map((row) => asPosition(row.location)).concat(pickups.map((pickup) => pickup.position));
+  // Employee view: rough arrival time from the live car to my pickup, until I am picked up.
+  const myPickup = !isAdmin ? pickups.find((pickup) => pickup.self) : null;
+  const eta = myPickup && myPickup.status === "waiting" && liveRows[0] ? arrivalEstimate(asPosition(liveRows[0].location), myPickup.position) : null;
+  const employeePaused = !isAdmin && !liveRows.length && pausedRows.length ? pausedRows[0] : null;
   const center = coordinates[0] || DEFAULT_CENTER;
   const activeCount = rows.filter((row) => row.status === "active").length;
   const backPath = isAdmin ? "/admin" : ridePath;
@@ -250,14 +283,20 @@ export default function LiveMapPage() {
                 {liveRows.map((row) => <Marker key={`vehicle-${row.outing_vehicle}`} position={asPosition(row.location)} icon={carIcon}>
                   <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status">{row.status === "active" ? "Location on" : "Location off · last seen"}</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
+                {pausedRows.map((row) => <Marker key={`paused-${row.outing_vehicle}`} position={asPosition(row.location)} icon={pausedIcon(row.location?.recorded_at)} zIndexOffset={-200}>
+                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status popup-status-off">Signal lost · location is on but not updating</span><small>Last update {formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
+                </Marker>)}
                 {lastSeenRows.map((row) => <Marker key={`last-${row.outing_vehicle}`} position={asPosition(row.location)} icon={lastSeenIcon(row.location?.recorded_at)} zIndexOffset={-500}>
                   <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status popup-status-off">Location off · last seen here</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
-                {pickups.map((pickup, index) => <Marker key={`pickup-${index}`} position={pickup.position} icon={pickupIcon}>
-                  <Popup><div className="map-popup"><strong>Pickup · {pickup.name}</strong><span>{pickup.address}</span></div></Popup>
+                {pickups.map((pickup, index) => <Marker key={`pickup-${index}`} position={pickup.position} icon={pickup.self ? myPickupIcon : pickupIcon}>
+                  <Popup><div className="map-popup"><strong>{pickup.self ? "Your pickup" : `Pickup · ${pickup.name}`}</strong><span>{pickup.address}</span>{pickup.status && <small>{pickup.status.replaceAll("_", " ")}</small>}</div></Popup>
                 </Marker>)}
               </MapContainer>}
-            {!loading && !liveRows.length && !lastSeenRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>
+            {eta && <div className="map-eta-chip" role="status"><strong>{eta.text}</strong><span>{eta.distance} · estimate</span></div>}
+            {employeePaused && <div className="map-paused-banner" role="status"><strong>Driver's location paused</strong>
+              <span>Last update {clockTime(employeePaused.location?.recorded_at)}. Waiting for the driver… The car moves again as soon as their phone is back on.</span></div>}
+            {!loading && !liveRows.length && !pausedRows.length && !lastSeenRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>
               <strong>{isAdmin ? "No car is sharing location" : "No live location yet"}</strong><span>{isAdmin ? "A car appears here when its driver turns live location on." : "The car marker appears when your driver starts sharing GPS."}</span></div>}
             <div className="map-legend"><span className="legend-car">🚐</span> Car <span className="legend-pickup">●</span> Pickup</div>
           </section>
@@ -265,10 +304,10 @@ export default function LiveMapPage() {
           {isAdmin && <aside className="map-vehicle-list">
             <div className="map-list-head"><div><span className="eyebrow">ON THIS OUTING</span><h2>Cars</h2></div><span className="vehicle-count">{rows.length}</span></div>
             {rows.length ? rows.map((row) => <div className="map-vehicle-row" key={row.outing_vehicle}>
-              <span className={`vehicle-list-icon ${row.status === "active" ? "vehicle-icon-active" : ""}`}>🚐</span>
+              <span className={`vehicle-list-icon ${row.status === "active" && !paused(row) ? "vehicle-icon-active" : ""}`}>🚐</span>
               <div className="vehicle-row-info"><strong>{row.vehicle}</strong><span>{row.driver}</span><small>{row.outing_name}</small>
-                <small>{row.status === "active" ? (row.location ? `Live · updated ${formatTimestamp(row.location.recorded_at)}` : "Location on · waiting for GPS") : row.location ? `Location off · last seen ${formatTimestamp(row.location.recorded_at)}` : "Location off"}</small></div>
-              <span className={`vehicle-dot vehicle-dot-${row.status === "active" ? "active" : "not_started"}`} title={row.status === "active" ? "Location on" : "Location off"} />
+                <small>{row.status === "active" ? (!row.location ? "Location on · waiting for GPS" : paused(row) ? `Signal lost · last update ${formatTimestamp(row.location.recorded_at)}` : `Live · updated ${formatTimestamp(row.location.recorded_at)}`) : row.location ? `Location off · last seen ${formatTimestamp(row.location.recorded_at)}` : "Location off"}</small></div>
+              <span className={`vehicle-dot vehicle-dot-${row.status === "active" ? (paused(row) ? "paused" : "active") : "not_started"}`} title={row.status === "active" ? (paused(row) ? "Signal lost" : "Location on") : "Location off"} />
             </div>) : <div className="vehicle-list-empty">{loading ? "Loading assigned cars…" : "No cars are assigned to your outing yet."}</div>}
             <div className="map-browser-note">Drivers may need to keep their screen awake. Mobile browsers can pause GPS while running in the background.</div>
           </aside>}

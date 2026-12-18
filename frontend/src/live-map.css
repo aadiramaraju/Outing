@@ -95,3 +95,17 @@
 .map-car-icon.map-car-off span{background:#9aa5b1;filter:grayscale(1);opacity:.85;box-shadow:0 1px 5px rgba(29,41,57,.25)}
 .map-car-icon.map-car-off em{position:absolute;top:40px;left:50%;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.95);color:#5b6672;font-size:10px;font-style:normal;font-weight:700;white-space:nowrap;transform:translateX(-50%);box-shadow:0 1px 4px rgba(29,41,57,.18)}
 .popup-status-off{color:#7b8691!important}
+/* paused car: location on but no updates (screen off / no signal) */
+.map-car-icon.map-car-paused span{background:#c9a24a;filter:none;opacity:.9}
+.map-car-icon.map-car-paused em{color:#8a5a12}
+.vehicle-dot-paused{background:#e0a92e!important;box-shadow:0 0 0 3px rgba(224,169,46,.2)!important}
+.map-pickup-icon.map-pickup-mine{border:0!important;background:transparent!important}
+.map-pickup-icon.map-pickup-mine span{display:block;font-size:26px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.map-eta-chip,.map-paused-banner{position:absolute;z-index:500;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;max-width:calc(100% - 24px);padding:9px 16px;border-radius:12px;text-align:center;box-shadow:0 6px 18px rgba(29,41,57,.16)}
+.map-eta-chip{top:12px;border:1px solid #bfe5d7;background:#fff;color:#14695a}
+.map-eta-chip strong{font-size:14px}
+.map-eta-chip span{color:#6f8a85;font-size:11px}
+.map-paused-banner{top:12px;border:1px solid #f0dcb4;background:#fff8ea;color:#8a5a12}
+.map-paused-banner strong{font-size:13.5px}
+.map-paused-banner span{font-size:11.5px;font-weight:500;line-height:1.4}
+.map-frame{position:relative}

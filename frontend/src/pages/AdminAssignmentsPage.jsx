@@ -1,6 +1,7 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api/client.js";
 import SearchSelect from "../components/SearchSelect.jsx";
+import PickupMapPicker from "../components/PickupMapPicker.jsx";
 import "../assignments.css";
 
 function localDateTime(value) {
@@ -16,7 +17,9 @@ function formatTime(value) {
 const fullName = (person) => person ? [person.first_name, person.last_name].filter(Boolean).join(" ") || person.username || "—" : "—";
 const CLOSED_STATUSES = ["cancelled", "completed"];
 let rowKey = 0;
-const newRow = () => ({ key: `new-${rowKey += 1}`, id: null, employee: "", pickup_address: "", pickup_time: "" });
+const newRow = () => ({ key: `new-${rowKey += 1}`, id: null, employee: "", pickup_address: "", pickup_time: "", pickup_latitude: null, pickup_longitude: null });
+// Same coordinate as stored (6 decimals), so unchanged pins are not re-sent.
+const coord = (value) => (value === null || value === undefined || value === "" ? null : Number(Number(value).toFixed(6)));
 
 export default function AdminAssignmentsPage() {
   const [outings, setOutings] = useState([]);
@@ -34,6 +37,7 @@ export default function AdminAssignmentsPage() {
   const [outingId, setOutingId] = useState("");
   // editor: null, or { assignmentId, carId, driverId (employee id), rows, removed }
   const [editor, setEditor] = useState(null);
+  const [pickerRow, setPickerRow] = useState(null); // index of the passenger row whose pickup is being pinned
   const [tableOuting, setTableOuting] = useState("");
   const panelRef = useRef(null);
 
@@ -155,6 +159,7 @@ export default function AdminAssignmentsPage() {
     const rows = (passengersByAssignment.get(assignment.id) || []).map((passenger) => ({
       key: `p-${passenger.id}`, id: passenger.id, employee: String(passenger.employee),
       pickup_address: passenger.pickup_address || "", pickup_time: localDateTime(passenger.pickup_time),
+      pickup_latitude: coord(passenger.pickup_latitude), pickup_longitude: coord(passenger.pickup_longitude),
     }));
     setPanelOpen(true);
     setOutingId(String(assignment.outing));
@@ -228,13 +233,20 @@ export default function AdminAssignmentsPage() {
       }
       const originals = new Map(passengers.map((passenger) => [passenger.id, passenger]));
       for (const row of editor.rows) {
-        const payload = { employee: Number(row.employee), pickup_address: row.pickup_address.trim(), pickup_time: row.pickup_time ? new Date(row.pickup_time).toISOString() : null };
+        const payload = {
+          employee: Number(row.employee), pickup_address: row.pickup_address.trim(), pickup_time: row.pickup_time ? new Date(row.pickup_time).toISOString() : null,
+          pickup_latitude: coord(row.pickup_latitude), pickup_longitude: coord(row.pickup_longitude),
+        };
         if (row.id) {
           const original = originals.get(row.id);
           const changes = {};
           if (String(original?.employee) !== row.employee) changes.employee = payload.employee;
           if ((original?.pickup_address || "") !== payload.pickup_address) changes.pickup_address = payload.pickup_address;
           if (localDateTime(original?.pickup_time) !== row.pickup_time) changes.pickup_time = payload.pickup_time;
+          if (coord(original?.pickup_latitude) !== payload.pickup_latitude || coord(original?.pickup_longitude) !== payload.pickup_longitude) {
+            changes.pickup_latitude = payload.pickup_latitude;
+            changes.pickup_longitude = payload.pickup_longitude;
+          }
           if (Object.keys(changes).length) {
             await apiRequest(`/assignments/passenger/${row.id}/`, { method: "PATCH", body: JSON.stringify(changes) });
           }
@@ -312,6 +324,8 @@ export default function AdminAssignmentsPage() {
           </div>
           <label className="field"><span>Pickup point / address <i>(optional)</i></span>
             <input value={row.pickup_address} onChange={(event) => updateRow(index, "pickup_address", event.target.value)} placeholder="Area, street, landmark" />
+            <button type="button" className={`pickup-pin-button${row.pickup_latitude != null ? " is-set" : ""}`} onClick={() => setPickerRow(index)}>
+              📍 {row.pickup_latitude != null ? "Pinned on map · change" : "Pick on map"}</button>
           </label>
           <label className="field"><span>Pickup time <i>(optional)</i></span>
             <input type="datetime-local" value={row.pickup_time} onChange={(event) => updateRow(index, "pickup_time", event.target.value)} />
@@ -320,6 +334,17 @@ export default function AdminAssignmentsPage() {
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M8 6V4.5h4V6m-6 0 .7 9.5h6.6L14 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
         </div>)}
+        {pickerRow !== null && editor.rows[pickerRow] && <PickupMapPicker
+          title={`Pickup for ${fullName(employees.find((item) => String(item.id) === editor.rows[pickerRow].employee)) === "—" ? `passenger ${pickerRow + 1}` : fullName(employees.find((item) => String(item.id) === editor.rows[pickerRow].employee))}`}
+          initial={{ latitude: editor.rows[pickerRow].pickup_latitude, longitude: editor.rows[pickerRow].pickup_longitude, address: editor.rows[pickerRow].pickup_address }}
+          onClose={() => setPickerRow(null)}
+          onPick={(picked) => {
+            const index = pickerRow;
+            setEditor((current) => ({ ...current, rows: current.rows.map((row, rowIndex) => rowIndex !== index ? row : picked
+              ? { ...row, pickup_latitude: picked.latitude, pickup_longitude: picked.longitude, pickup_address: picked.address || row.pickup_address }
+              : { ...row, pickup_latitude: null, pickup_longitude: null }) }));
+            setPickerRow(null);
+          }} />}
         <button type="button" className="add-passenger" disabled={seatsUsed >= capacity} onClick={addRow}>
           + {seatsUsed >= capacity ? "Car is full" : editor.rows.length ? "Add another passenger" : "Add a passenger"}
         </button>

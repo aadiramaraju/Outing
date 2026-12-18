@@ -337,3 +337,6 @@ a{color:inherit;text-decoration:none}
 .driver-wrap .pickup-person span{color:#22343f;font-size:12px}
 @media(max-width:600px){.driver-wrap .pickup-person span{font-size:11.5px}}
 @media(max-width:600px) and (min-height:680px){.driver-wrap .pickup-person span{font-size:14px}}
+/* driver: open Google Maps directions to a passenger's pickup */
+.driver-wrap .pickup-person .navigate-button{display:inline-flex;align-items:center;gap:5px;width:auto;margin-top:7px;padding:5px 11px;border:1px solid #bfe0f2;border-radius:8px;background:#eef7fd;color:#1f6aa5;font-size:11.5px;font-weight:700;text-decoration:none;white-space:nowrap}
+.driver-wrap .pickup-person .navigate-button:hover{background:#e1f0fb}

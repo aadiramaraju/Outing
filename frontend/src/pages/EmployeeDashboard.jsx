@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { arrivalEstimate, clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
 import "../employee.css";
 import "../live-map.css";
 
@@ -28,6 +29,7 @@ export default function EmployeeDashboard() {
   const homePath = isAdmin ? "/admin" : "/employee";
   const mapPath = isAdmin ? "/admin/my-ride/map" : "/employee/map";
   const location = useLocation();
+  const now = useNow(5000);
   const [mapClosed, setMapClosed] = useState(Boolean(location.state?.mapClosed));
   useEffect(() => {
     if (!mapClosed) return undefined;
@@ -82,7 +84,10 @@ export default function EmployeeDashboard() {
           if (!updates.length) return;
           setTrips((current) => current.map((trip) => {
             const update = updates.find((row) => row.outing_vehicle === trip.outing_vehicle_id);
-            return update ? { ...trip, trip_status: update.status, latest_location: update.location } : trip;
+            if (!update) return trip;
+            // Note when a pushed location arrived, so a phone that goes quiet shows as paused.
+            const moved = data.type === "location" && update.location && update.location?.recorded_at !== trip.latest_location?.recorded_at;
+            return { ...trip, trip_status: update.status, latest_location: update.location, receivedAt: moved ? Date.now() : trip.receivedAt };
           }));
         } catch { /* Ignore invalid frames and keep the connection open. */ }
       };
@@ -132,6 +137,13 @@ export default function EmployeeDashboard() {
           <div className="employee-trip-columns">
             <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
               <div className="employee-section-title pickup-location-row"><span className="employee-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><span className="eyebrow">YOUR PICKUP</span>{trip.my_pickup ? <address>{trip.my_pickup.pickup_address || "Pickup point not set yet"}</address> : <p className="pickup-missing">Your pickup location hasn’t been added yet. Please check with your outing admin.</p>}</div></div>
+              {(() => {
+                const pausedNow = isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now);
+                const eta = trip.trip_status === "active" && !pausedNow && trip.my_pickup?.pickup_status === "waiting"
+                  ? arrivalEstimate(toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude), toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude))
+                  : null;
+                return eta && <div className="employee-eta" role="status"><span aria-hidden="true">🚐</span><div><strong>{eta.text}</strong><small>{eta.distance} away · estimate</small></div></div>;
+              })()}
               {trip.my_pickup && <div className={`employee-pickup-footer${trip.my_pickup.pickup_time ? "" : " no-time"}`}>{trip.my_pickup.pickup_time && <div><small>PICKUP TIME</small><strong>{timeLabel(trip.my_pickup.pickup_time)}</strong></div>}
                   <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span></div>}
             </section>
@@ -143,8 +155,8 @@ export default function EmployeeDashboard() {
             <div className="fellow-list"><span className="fellow-chip fellow-driver"><i>{trip.driver.name?.slice(0, 1).toUpperCase()}</i>{trip.driver.name}<b>DRIVING</b></span>{trip.passengers.map((passenger, index) => <span className={`fellow-chip${passenger.is_self ? " fellow-self" : ""}`} key={`${passenger.name}-${index}`}>
               <i style={passenger.is_self ? undefined : pastel(passenger.name)}>{passenger.name?.slice(0, 1).toUpperCase()}</i>{passenger.name}{passenger.is_self && <b>YOU</b>}</span>)}</div>
           </section>
-          <div className="employee-live-footer"><span className={trip.trip_status === "active" ? "live-dot" : ""} />
-            {trip.trip_status === "active" ? (trip.latest_location ? `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}` : "Your driver is live. Waiting for the first location…") : "Your driver isn’t sharing location right now. It appears when they sign in."}</div>
+          <div className={`employee-live-footer${isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) && trip.latest_location ? " is-paused" : ""}`}><span className={trip.trip_status === "active" ? "live-dot" : ""} />
+            {trip.trip_status === "active" ? (!trip.latest_location ? "Your driver is live. Waiting for the first location…" : isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) ? `Driver's location paused · last update ${clockTime(trip.latest_location.recorded_at)}. Waiting for the driver…` : `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}`) : "Your driver isn’t sharing location right now. It appears when they sign in."}</div>
         </article>)}
       </div> : <section className="empty-panel"><div className="empty-icon">↗︎</div><span className="eyebrow">NO TRIP ASSIGNED</span>
         <h2>Your outing details will appear here.</h2><p>When your admin assigns you to an outing, you’ll find your pickup and ride details here.</p></section>}

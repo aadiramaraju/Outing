@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { apiRequest, pauseTripOnPageClose } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { directionsUrl } from "../lib/tracking.js";
 
 const GPS_INTERVAL_MS = 8000;
 // Set when the driver switches location off by hand, so a page refresh keeps it off until next sign-in.
@@ -300,7 +301,10 @@ export default function DriverDashboard() {
                       <div className="section-heading"><h3>Passenger pickups</h3><span>{trip.passengers.length} {trip.passengers.length === 1 ? "passenger" : "passengers"}</span></div>
                       {trip.passengers.length ? <div className="pickup-list">{trip.passengers.map((passenger, index) => <div className="pickup-row" key={`${passenger.name}-${index}`}>
                         <span className="pickup-index">{index + 1}</span>
-                        <div className="pickup-person"><strong>{passenger.name}</strong><span>{passenger.pickup_address || "No pickup point set"}</span></div>
+                        <div className="pickup-person"><strong>{passenger.name}</strong><span>{passenger.pickup_address || (passenger.pickup_latitude ? "Pinned on map" : "No pickup point set")}</span>
+                          {directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address) && passenger.pickup_status === "waiting" &&
+                            <a className="navigate-button" href={directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address)} target="_blank" rel="noreferrer">
+                              <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</a>}</div>
                         {passenger.pickup_time && <div className="pickup-time"><small>PICKUP</small><strong>{formatTime(passenger.pickup_time)}</strong></div>}
                         <div className="pickup-state">
                           <div className="pickup-segment" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
