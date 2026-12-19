@@ -320,24 +320,34 @@ export default function AdminAssignmentsPage() {
           <span className={`seat-pill${seatsUsed >= capacity ? " seat-pill-full" : ""}`}>{seatsUsed} / {capacity} seats</span>
         </div>
         {!editor.rows.length && <p className="passenger-empty">No passengers yet. You can save the car and driver alone, or add passengers.</p>}
-        {editor.rows.map((row, index) => <div className="passenger-row" key={row.key}>
-          <span className="passenger-index">{index + 1}</span>
-          <div className="field"><span>Employee <b>*</b></span>
-            <SearchSelect value={row.employee} onChange={(value) => updateRow(index, "employee", value)} options={passengerOptions(index)} invalid={missing(row.employee)}
-              placeholder="Choose an employee" searchPlaceholder="Search by name or ID…" emptyText="No available employees" />
-          </div>
-          <label className="field"><span>Pickup point / address <i>(optional)</i></span>
-            <input value={row.pickup_address} onChange={(event) => updateRow(index, "pickup_address", event.target.value)} placeholder="Area, street, landmark" />
-            <button type="button" className={`pickup-pin-button${row.pickup_latitude != null ? " is-set" : ""}`} onClick={() => setPickerRow(index)}>
-              📍 {row.pickup_latitude != null ? "Pinned on map · change" : "Pick on map"}</button>
-          </label>
-          <label className="field"><span>Pickup time <i>(optional)</i></span>
-            <input type="datetime-local" value={row.pickup_time} onChange={(event) => updateRow(index, "pickup_time", event.target.value)} />
-          </label>
-          <button type="button" className="icon-button" onClick={() => removeRow(index)} aria-label={`Remove passenger ${index + 1}`} title="Remove passenger">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M8 6V4.5h4V6m-6 0 .7 9.5h6.6L14 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
-        </div>)}
+        {editor.rows.map((row, index) => {
+          const pinned = row.pickup_latitude != null;
+          return <div className="passenger-row pr" key={row.key}>
+            <div className="pr-head">
+              <span className="pr-index">{index + 1}</span>
+              <div className="field pr-employee"><span>Employee <b>*</b></span>
+                <SearchSelect value={row.employee} onChange={(value) => updateRow(index, "employee", value)} options={passengerOptions(index)} invalid={missing(row.employee)}
+                  placeholder="Choose an employee" searchPlaceholder="Search by name or ID…" emptyText="No available employees" />
+              </div>
+              <button type="button" className="icon-button pr-remove" onClick={() => removeRow(index)} aria-label={`Remove passenger ${index + 1}`} title="Remove passenger">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M8 6V4.5h4V6m-6 0 .7 9.5h6.6L14 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
+            </div>
+            <div className="pr-body">
+              <div className="field pr-pickup">
+                <span>Pickup point <i>(optional)</i>{pinned && <em className="pr-pinned">On map</em>}</span>
+                <div className="pr-pickup-line">
+                  <input value={row.pickup_address} onChange={(event) => updateRow(index, "pickup_address", event.target.value)} placeholder="Area, street, landmark" title={row.pickup_address} />
+                  <button type="button" className={`pr-map${pinned ? " is-set" : ""}`} onClick={() => setPickerRow(index)}>
+                    <span aria-hidden="true">📍</span>{pinned ? "Change" : "Pick on map"}</button>
+                </div>
+              </div>
+              <label className="field pr-time"><span>Pickup time <i>(optional)</i></span>
+                <input type="datetime-local" value={row.pickup_time} onChange={(event) => updateRow(index, "pickup_time", event.target.value)} />
+              </label>
+            </div>
+          </div>;
+        })}
         {pickerRow !== null && editor.rows[pickerRow] && <PickupMapPicker
           title={`Pickup for ${fullName(employees.find((item) => String(item.id) === editor.rows[pickerRow].employee)) === "—" ? `passenger ${pickerRow + 1}` : fullName(employees.find((item) => String(item.id) === editor.rows[pickerRow].employee))}`}
           initial={{ latitude: editor.rows[pickerRow].pickup_latitude, longitude: editor.rows[pickerRow].pickup_longitude, address: editor.rows[pickerRow].pickup_address }}
