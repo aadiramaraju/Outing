@@ -283,3 +283,6 @@
   .at-actions>div{gap:5px}
   .at-actions button{min-height:30px;padding:0 10px;font-size:11.5px}
 }
+/* the driver is the first person listed in each car */
+.at-driver-tag{display:inline-block;margin-left:7px;padding:2px 7px;border-radius:5px;background:#107f75;color:#fff;font-size:9px;font-weight:800;letter-spacing:.6px;vertical-align:2px;text-transform:uppercase}
+.at-pickup .at-none{color:#a5afba;font-size:12px}

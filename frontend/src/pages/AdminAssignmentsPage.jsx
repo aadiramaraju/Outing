@@ -459,10 +459,10 @@ export default function AdminAssignmentsPage() {
           <div className="table-filter"><SearchSelect value={tableOuting} onChange={setTableOuting} options={tableOutingOptions} placeholder="All outings" searchPlaceholder="Search outings…" /></div>
         </div>
         {!tableAssignments.length ? <div className="admin-table-empty">No employees have been assigned yet.</div> : <div className="admin-table-wrap at-wrap"><table className="at-table">
-          <thead><tr><th>Outing</th><th>Car</th><th>Driving employee</th><th>Employee</th><th>Pickup point</th><th>Pickup time</th><th className="at-actions-head">Actions</th></tr></thead>
+          <thead><tr><th>Outing</th><th>Car</th><th>Employee</th><th>Pickup point</th><th>Pickup time</th><th className="at-actions-head">Actions</th></tr></thead>
           {tableAssignments.map((assignment) => {
             const list = passengersByAssignment.get(assignment.id) || [];
-            const span = Math.max(1, list.length);
+            const span = list.length + 1; // the driver's row, then each passenger
             const outing = outingById.get(assignment.outing);
             const car = carById.get(assignment.vehicle);
             const closed = outing && CLOSED_STATUSES.includes(outing.status);
@@ -471,7 +471,6 @@ export default function AdminAssignmentsPage() {
               <td rowSpan={span} className="at-outing"><strong>{outing?.name || "—"}</strong>{outing?.date && <small>{outing.date}</small>}</td>
               <td rowSpan={span} className="at-car"><strong>{car?.name || "—"}</strong>
                 <small>{[car?.registration_number?.startsWith("CAR-") ? "" : car?.registration_number, `${list.length}/${car?.seat_capacity || "?"} seats`].filter(Boolean).join(" · ")}</small></td>
-              <td rowSpan={span} className="at-driver"><strong>{driverNameOf(assignment)}</strong>{driverId && <small>{driverId}</small>}</td>
             </>;
             const actionCell = <td rowSpan={span} className="at-actions">{closed ? <span className="at-locked">Locked</span> : <div>
               <button type="button" onClick={() => startEdit(assignment)}>Edit</button>
@@ -479,18 +478,22 @@ export default function AdminAssignmentsPage() {
             </div>}</td>;
             // One <tbody> per car keeps its rows together (and lets phones show it as one block).
             return <tbody key={assignment.id} className="at-group">
-              {!list.length ? <tr>{groupCells}<td colSpan="3" className="at-none">No passengers assigned yet</td>{actionCell}</tr>
-                : list.map((passenger, index) => {
+              <tr className="at-driver-row">
+                {groupCells}
+                <td className="at-employee"><strong>{driverNameOf(assignment)}<span className="at-driver-tag">Driver</span></strong>{driverId && <small>{driverId}</small>}</td>
+                <td className="at-pickup">{!list.length && <span className="at-none">No passengers yet</span>}</td>
+                <td className="at-time" />
+                {actionCell}
+              </tr>
+              {list.map((passenger) => {
                   const employee = employeeById.get(passenger.employee);
                   const pinned = passenger.pickup_latitude != null && passenger.pickup_latitude !== "";
                   return <tr key={passenger.id}>
-                    {index === 0 && groupCells}
                     <td className="at-employee"><strong>{fullName(employee)}</strong>{employee?.employee_id && <small>{employee.employee_id}</small>}</td>
                     <td className="at-pickup">{passenger.pickup_address || pinned
                       ? <span title={passenger.pickup_address || "Pinned on map"}><span className="at-address">{passenger.pickup_address || "Pinned on map"}</span>{pinned && <em>Map</em>}</span>
                       : <span className="at-missing">Not set</span>}</td>
                     <td className="at-time">{passenger.pickup_time ? formatTime(passenger.pickup_time) : <span className="at-dash">—</span>}</td>
-                    {index === 0 && actionCell}
                   </tr>;
                 })}
             </tbody>;
