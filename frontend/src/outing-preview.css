@@ -13,7 +13,7 @@
 .preview-empty-icon{font-size:28px;opacity:.7}
 .preview-locked{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:#f6f4fb;color:#6d5a9a;font-size:11px}
 
-.preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start;margin-bottom:18px}
+.preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:stretch;margin-bottom:18px}
 .preview-card{display:flex;flex-direction:column;border:1px solid #e5eaee;border-radius:14px;background:#fff;box-shadow:0 4px 16px rgba(29,41,57,.03);transition:border-color .15s,box-shadow .15s,opacity .15s}
 .preview-card:hover{border-color:#d2e3de;box-shadow:0 8px 22px rgba(29,41,57,.06)}
 .preview-card-editing{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1),0 10px 26px rgba(29,41,57,.07)}
