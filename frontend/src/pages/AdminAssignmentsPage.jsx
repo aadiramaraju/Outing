@@ -470,7 +470,7 @@ export default function AdminAssignmentsPage() {
             const groupCells = <>
               <td rowSpan={span} className="at-outing"><strong>{outing?.name || "—"}</strong>{outing?.date && <small>{outing.date}</small>}</td>
               <td rowSpan={span} className="at-car"><strong>{car?.name || "—"}</strong>
-                <small>{[car?.registration_number, `${list.length}/${car?.seat_capacity || "?"} seats`].filter(Boolean).join(" · ")}</small></td>
+                <small>{[car?.registration_number?.startsWith("CAR-") ? "" : car?.registration_number, `${list.length}/${car?.seat_capacity || "?"} seats`].filter(Boolean).join(" · ")}</small></td>
               <td rowSpan={span} className="at-driver"><strong>{driverNameOf(assignment)}</strong>{driverId && <small>{driverId}</small>}</td>
             </>;
             const actionCell = <td rowSpan={span} className="at-actions">{closed ? <span className="at-locked">Locked</span> : <div>
@@ -487,7 +487,7 @@ export default function AdminAssignmentsPage() {
                     {index === 0 && groupCells}
                     <td className="at-employee"><strong>{fullName(employee)}</strong>{employee?.employee_id && <small>{employee.employee_id}</small>}</td>
                     <td className="at-pickup">{passenger.pickup_address || pinned
-                      ? <span title={passenger.pickup_address || "Pinned on map"}>{passenger.pickup_address || "Pinned on map"}{pinned && <em>Map</em>}</span>
+                      ? <span title={passenger.pickup_address || "Pinned on map"}><span className="at-address">{passenger.pickup_address || "Pinned on map"}</span>{pinned && <em>Map</em>}</span>
                       : <span className="at-missing">Not set</span>}</td>
                     <td className="at-time">{passenger.pickup_time ? formatTime(passenger.pickup_time) : <span className="at-dash">—</span>}</td>
                     {index === 0 && actionCell}
@@ -523,7 +523,7 @@ export default function AdminAssignmentsPage() {
                     <span className="ab-car-icon" aria-hidden="true">🚗</span>
                     <div className="ab-card-title">
                       <h4>{car?.name || "Car"}</h4>
-                      <small>{[car?.registration_number, seats].filter(Boolean).join(" · ")}</small>
+                      <small>{[car?.registration_number?.startsWith("CAR-") ? "" : car?.registration_number, seats].filter(Boolean).join(" · ")}</small>
                     </div>
                     {closed ? <span className="ab-chip">Locked</span> : <div className="ab-actions">
                       <button type="button" onClick={() => startEdit(assignment)}>Edit</button>
