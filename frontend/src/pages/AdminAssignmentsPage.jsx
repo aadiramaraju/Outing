@@ -533,12 +533,14 @@ export default function AdminAssignmentsPage() {
                       <button type="button" className="ab-danger" onClick={() => removeAssignment(assignment)}>Remove</button>
                     </div>}
                   </header>
-                  <div className="ab-driver">
-                    <span className="ab-label">Driver</span>
-                    <strong>{driverNameOf(assignment)}</strong>
-                    {driverId && <small>{driverId}</small>}
-                  </div>
-                  {!list.length ? <p className="ab-empty">No passengers yet. Use Edit to add employees.</p> : <ol className="ab-list">
+                  <ol className="ab-list">
+                    <li className="ab-driver-item">
+                      <span className="ab-avatar ab-avatar-driver" aria-hidden="true">{driverNameOf(assignment).split(" ").map((part) => part[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "?"}</span>
+                      <div className="ab-person">
+                        <div className="ab-name"><strong>{driverNameOf(assignment)}</strong>{driverId && <small>{driverId}</small>}<span className="at-driver-tag">Driver</span></div>
+                        {!list.length && <span className="ab-pickup ab-pickup-none">No passengers yet. Use Edit to add employees.</span>}
+                      </div>
+                    </li>
                     {list.map((passenger) => {
                       const employee = employeeById.get(passenger.employee);
                       const name = fullName(employee);
@@ -555,7 +557,7 @@ export default function AdminAssignmentsPage() {
                         {passenger.pickup_time && <time className="ab-time">{formatTime(passenger.pickup_time)}</time>}
                       </li>;
                     })}
-                  </ol>}
+                  </ol>
                 </article>;
               })}</div>
             </section>;
