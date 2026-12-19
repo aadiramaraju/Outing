@@ -298,11 +298,20 @@ export default function AdminAssignmentsPage() {
   function renderEditor() {
     const editing = Boolean(editor.assignmentId);
     const seatsUsed = editor.rows.length;
-    return <form className="car-editor" onSubmit={saveEditor}>
-      <div className="car-editor-head">
-        <div><span className="step-badge">{editing ? "EDIT" : "NEW"}</span><h3>{editing ? `Edit ${carById.get(Number(editor.carId))?.name || "car"}` : "Assign a car"}</h3></div>
-        <button type="button" className="panel-close" onClick={() => setEditor(null)} aria-label="Close car editor">×</button>
+    const carLabel = carById.get(Number(editor.carId))?.name || "this car";
+    return <form className={`car-editor${editing ? " car-editor-editing" : ""}`} onSubmit={saveEditor}>
+      <div className="car-editor-banner">
+        <span className="car-editor-icon" aria-hidden="true">{editing ? "✏️" : "🚗"}</span>
+        <div className="car-editor-banner-text">
+          <span className="car-editor-kicker">{editing ? "You are editing" : "New car for"} · {selectedOuting?.name}</span>
+          <h3>{editing ? carLabel : "Assign a car"}</h3>
+          <p>{editing
+            ? "Change the car or driver, add or remove passengers, or set their pickup points. Nothing is saved until you press Save changes."
+            : "Choose a car and who drives it, then add the passengers and their pickup points."}</p>
+        </div>
+        <button type="button" className="panel-close" onClick={() => setEditor(null)} aria-label="Close car editor" title="Close without saving">×</button>
       </div>
+      <div className="car-editor-section"><span className="car-editor-step">1</span><strong>Car and driver</strong></div>
       <div className="car-editor-grid">
         <div className="field"><span>Car <b>*</b></span>
           <SearchSelect value={editor.carId} onChange={(value) => updateEditor({ carId: value })} options={carOptions} invalid={missing(editor.carId)}
@@ -316,7 +325,7 @@ export default function AdminAssignmentsPage() {
 
       <div className="passenger-block">
         <div className="passenger-block-head">
-          <strong>Passengers &amp; pickup points</strong>
+          <div className="car-editor-section"><span className="car-editor-step">2</span><strong>Passengers and pickup points</strong></div>
           <span className={`seat-pill${seatsUsed >= capacity ? " seat-pill-full" : ""}`}>{seatsUsed} / {capacity} seats</span>
         </div>
         {!editor.rows.length && <p className="passenger-empty">No passengers yet. You can save the car and driver alone, or add passengers.</p>}
@@ -416,7 +425,7 @@ export default function AdminAssignmentsPage() {
 
       {panelOpen && <section className="admin-panel assign-panel" ref={panelRef}>
         <div className="admin-panel-head">
-          <div><span className="eyebrow">CAR AND PASSENGERS</span><h2>Assign employees to a car</h2></div>
+          <div><span className="eyebrow">CAR AND PASSENGERS</span><h2>{editor?.assignmentId ? "Edit car assignment" : "Assign employees to a car"}</h2></div>
           <button className="panel-close" onClick={closePanel} aria-label="Close">×</button>
         </div>
         <div className="assign-body">
