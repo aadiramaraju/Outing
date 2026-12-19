@@ -18,7 +18,7 @@
 .preview-card:hover{border-color:#d2e3de;box-shadow:0 8px 22px rgba(29,41,57,.06)}
 .preview-card-editing{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1),0 10px 26px rgba(29,41,57,.07)}
 .preview-card-dim{opacity:.85}
-.preview-card-head{display:flex;align-items:center;gap:11px;padding:14px 16px}
+.preview-card-head{display:flex;align-items:center;gap:11px;padding:14px 16px 10px}
 .car-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:#e6f3ef;color:#157a6f}
 .car-icon svg{width:22px;height:22px}
 .preview-card-title{flex:1;min-width:0}
@@ -141,3 +141,16 @@
 /* Add car → "+ New car": name box */
 .new-car-input{width:100%;min-height:40px;padding:8px 11px;border:1px solid #dce2e8;border-radius:8px;background:#fff;color:#334254;font:500 13px "DM Sans",sans-serif;outline:none}
 .new-car-input:focus{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1)}
+
+/* seat bar under the car name, and dashed slots for free seats */
+.seat-bar{height:5px;margin:0 16px 12px;border-radius:999px;background:#edf2f4;overflow:hidden}
+.seat-bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#3fae9c,#178075)}
+.preview-card:hover{border-color:#cfe1dc;box-shadow:0 10px 26px rgba(29,41,57,.07)}
+.passenger-list li.seat-free{gap:10px;padding:6.5px 6px;border:1.5px dashed #e3e9ed;background:#fcfdfd;color:#a7b1bb;font-size:11px;font-weight:600}
+.passenger-list li.seat-free+li.seat-free{margin-top:0}
+.seat-free-dot{flex:none;width:30px;height:30px;border:1.5px dashed #cfd8de;border-radius:50%}
+@media (max-width:600px){
+  .seat-bar{height:4px;margin:0 8px 8px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .seat-free-dot{width:22px;height:22px}
+  .preview-grid>.preview-card:not(.preview-card-editing) li.seat-free{font-size:9.5px}
+}

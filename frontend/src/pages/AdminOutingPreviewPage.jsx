@@ -340,6 +340,7 @@ export default function AdminOutingPreviewPage() {
         <div className="preview-card-title"><h3>{car?.name || "Car"}</h3><small>{capacity + 1} seats · driver + {capacity}</small></div>
         <span className={`seat-pill${count > capacity ? " seat-pill-full" : count === capacity ? " seat-pill-done" : ""}`}>{count + 1} / {capacity + 1}</span>
       </header>
+      <div className="seat-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, ((count + 1) / (capacity + 1)) * 100)}%` }} /></div>
 
       <div className="driver-row">
         <span className="avatar avatar-driver">{initials(driverName)}</span>
@@ -349,8 +350,8 @@ export default function AdminOutingPreviewPage() {
 
       {editing && <div className="add-car-fields edit-picker">{renderPassengerPicker()}</div>}
 
-      <ul className="passenger-list" style={{ "--seats": capacity }}>{/* same card size for every car: room for all passenger seats */}
-        {!rows.length && !incoming.length && <li className="passenger-none">{editing ? "No passengers selected" : "No passengers yet"}</li>}
+      <ul className="passenger-list" style={{ "--seats": capacity }}>{/* same card size for every car: one row per passenger seat */}
+        {editing && !rows.length && <li className="passenger-none">No passengers selected</li>}
         {rows.map(({ id, employee, passenger }) => {
           const name = fullName(employee);
           const target = editing ? targetOf(id) : editor && editorSelected.has(id) ? targetOf(id) : assignment.id;
@@ -389,6 +390,9 @@ export default function AdminOutingPreviewPage() {
               <em>{passenger ? `Moving in from ${carName(passenger.outing_vehicle)}` : "New passenger"}</em></div>
           </li>;
         })}
+        {/* Seats nobody sits in yet, so every card shows the whole car. */}
+        {!editing && Array.from({ length: Math.max(0, capacity - rows.length - incoming.length) }, (_, index) =>
+          <li key={`free-${index}`} className="seat-free"><span className="seat-free-dot" aria-hidden="true" /><span>Free seat</span></li>)}
       </ul>
 
       {!closed && (editing ? renderEditorFoot() : <footer className="preview-card-foot">
