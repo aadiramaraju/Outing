@@ -125,3 +125,8 @@
   .preview-grid>.add-car-card small{font-size:9px}
   .preview-grid>.add-car-form{grid-column:1/-1}
 }
+
+/* long pickup addresses end with "…" instead of pushing the car's controls out of the card */
+.preview-card{min-width:0}
+.passenger-list{grid-template-columns:minmax(0,1fr)}
+.passenger-list li{min-width:0}
