@@ -363,7 +363,8 @@ export default function AdminAssignmentsPage() {
   }
 
   function renderOutingCars() {
-    if (!outingAssignments.length) return null;
+    // While one car is being edited, show only that car's editor, not every other car above it.
+    if (!outingAssignments.length || editor?.assignmentId) return null;
     return <div className="outing-cars">
       <div className="outing-cars-head"><strong>Already assigned for this outing</strong><span>{outingAssignments.length} car{outingAssignments.length === 1 ? "" : "s"}</span></div>
       <div className="car-card-grid">

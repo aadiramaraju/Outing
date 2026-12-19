@@ -174,3 +174,7 @@
   .ab-pickup{white-space:normal}
   .ab-time{width:100%;margin-left:43px;text-align:left}
 }
+
+/* long pickup addresses stay inside the car card */
+.car-card{min-width:0;overflow:hidden}
+.car-card ul,.car-card li{min-width:0}
