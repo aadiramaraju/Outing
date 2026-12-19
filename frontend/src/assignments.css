@@ -103,7 +103,6 @@
 .at-table td strong{display:block;color:#334254;font-size:13.5px;font-weight:600}
 .at-table td small{display:block;margin-top:3px;color:#97a2ae;font-size:11.5px}
 .at-group{border-top:2px solid #dbe5e8}
-.at-group tr+tr td.at-employee,.at-group tr+tr td.at-pickup,.at-group tr+tr td.at-time{border-top:1px solid #edf1f3}
 .at-table td.at-car strong{color:#1f2d3d;font-family:Manrope,sans-serif;font-size:14px;font-weight:800;text-transform:capitalize}
 .at-pickup span{display:inline-flex;align-items:center;gap:7px;max-width:260px}
 .at-pickup em{flex:none;padding:2px 7px;border-radius:999px;background:#e3f2ee;color:#137a70;font-size:10px;font-style:normal;font-weight:700}
