@@ -349,7 +349,7 @@ export default function AdminOutingPreviewPage() {
 
       {editing && <div className="add-car-fields edit-picker">{renderPassengerPicker()}</div>}
 
-      <ul className="passenger-list">
+      <ul className="passenger-list" style={{ "--seats": capacity }}>{/* same card size for every car: room for all passenger seats */}
         {!rows.length && !incoming.length && <li className="passenger-none">{editing ? "No passengers selected" : "No passengers yet"}</li>}
         {rows.map(({ id, employee, passenger }) => {
           const name = fullName(employee);

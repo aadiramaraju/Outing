@@ -13,7 +13,7 @@
 .preview-empty-icon{font-size:28px;opacity:.7}
 .preview-locked{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:#f6f4fb;color:#6d5a9a;font-size:11px}
 
-.preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:stretch;margin-bottom:18px}
+.preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start;margin-bottom:18px}
 .preview-card{display:flex;flex-direction:column;border:1px solid #e5eaee;border-radius:14px;background:#fff;box-shadow:0 4px 16px rgba(29,41,57,.03);transition:border-color .15s,box-shadow .15s,opacity .15s}
 .preview-card:hover{border-color:#d2e3de;box-shadow:0 8px 22px rgba(29,41,57,.06)}
 .preview-card-editing{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1),0 10px 26px rgba(29,41,57,.07)}
@@ -34,8 +34,8 @@
 .avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:#eef1f5;color:#5d6b7b;font-size:10px;font-weight:700}
 .avatar-driver{background:#cfeae3;color:#0f6c63}
 
-.passenger-list{display:grid;gap:2px;margin:0;padding:10px 12px;list-style:none}
-.passenger-list li{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:9px}
+.passenger-list{--row:46px;display:grid;align-content:start;gap:2px;min-height:calc(var(--seats,4) * var(--row) + (var(--seats,4) - 1) * 2px + 20px);margin:0;padding:10px 12px;list-style:none;box-sizing:border-box}
+.passenger-list li{display:flex;align-items:center;gap:10px;min-height:var(--row);padding:8px 6px;border-radius:9px;box-sizing:border-box}
 .passenger-list li:hover{background:#fafbfc}
 .passenger-info{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}
 .passenger-info strong{color:#384657;font-size:11px;font-weight:600}
@@ -113,7 +113,7 @@
   .preview-grid>.preview-card:not(.preview-card-editing) .driver-row strong{overflow:hidden;font-size:10px;white-space:nowrap;text-overflow:ellipsis}
   .preview-grid>.preview-card:not(.preview-card-editing) .driver-row small{font-size:8.5px}
   .preview-grid>.preview-card:not(.preview-card-editing) .avatar{width:22px;height:22px;font-size:8px}
-  .preview-grid>.preview-card:not(.preview-card-editing) .passenger-list{padding:6px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .passenger-list{--row:36px;min-height:calc(var(--seats,4) * var(--row) + (var(--seats,4) - 1) * 2px + 12px);padding:6px}
   .preview-grid>.preview-card:not(.preview-card-editing) .passenger-list li{flex-wrap:nowrap;gap:6px;padding:5px 3px}
   .preview-grid>.preview-card:not(.preview-card-editing) .passenger-info strong{overflow:hidden;font-size:10px;white-space:nowrap;text-overflow:ellipsis}
   .preview-grid>.preview-card:not(.preview-card-editing) .passenger-info small,
