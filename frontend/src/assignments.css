@@ -313,3 +313,5 @@
 .at-driver-row td.at-employee,.at-driver-row td.at-pickup,.at-driver-row td.at-time,
 .at-group:hover td.at-employee,.at-group:hover td.at-pickup,.at-group:hover td.at-time,
 .at-group:hover .at-driver-row td.at-employee,.at-group:hover .at-driver-row td.at-pickup,.at-group:hover .at-driver-row td.at-time{background:#fff}
+/* no vertical column lines, only lines between people and between cars */
+.at-table td,.at-table td:first-child,.at-table th+th{border-left:0}
