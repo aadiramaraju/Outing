@@ -287,6 +287,10 @@ export default function AdminAssignmentsPage() {
 
   // ---------- render helpers ----------
   const tableAssignments = carAssignments.filter((row) => !tableOuting || String(row.outing) === tableOuting);
+  // The overview groups cars under their outing, newest outing first.
+  const boardGroups = [...new Set(tableAssignments.map((row) => row.outing))]
+    .map((id) => ({ outing: outingById.get(id), assignments: tableAssignments.filter((row) => row.outing === id) }))
+    .sort((a, b) => String(b.outing?.date || "").localeCompare(String(a.outing?.date || "")));
   const tableOutingOptions = [{ value: "", label: "All outings" }, ...outings
     .filter((outing) => carAssignments.some((row) => row.outing === outing.id))
     .map((outing) => ({ value: outing.id, label: outing.name, hint: outing.date }))];
@@ -437,35 +441,67 @@ export default function AdminAssignmentsPage() {
           <div><span className="eyebrow">{tableAssignments.length} CAR ASSIGNMENT{tableAssignments.length === 1 ? "" : "S"}</span><h2>Employees and pickup points</h2></div>
           <div className="table-filter"><SearchSelect value={tableOuting} onChange={setTableOuting} options={tableOutingOptions} placeholder="All outings" searchPlaceholder="Search outings…" /></div>
         </div>
-        {!tableAssignments.length ? <div className="admin-table-empty">No employees have been assigned yet.</div> : <div className="admin-table-wrap"><table className="admin-table grouped-table">
-          <thead><tr><th>OUTING</th><th>CAR</th><th>DRIVING EMPLOYEE</th><th>EMPLOYEE</th><th>PICKUP POINT</th><th>PICKUP TIME</th><th>ACTIONS</th></tr></thead>
-          <tbody>{tableAssignments.flatMap((assignment) => {
-            const list = passengersByAssignment.get(assignment.id) || [];
-            const span = Math.max(1, list.length);
-            const outing = outingById.get(assignment.outing);
+        {!tableAssignments.length ? <div className="admin-table-empty">No employees have been assigned yet.</div> : <div className="ab-board">
+          {boardGroups.map(({ outing, assignments }) => {
             const closed = outing && CLOSED_STATUSES.includes(outing.status);
-            const groupCells = <>
-              <td rowSpan={span}>{outing?.name || "—"}</td>
-              <td rowSpan={span} className="table-primary">{carById.get(assignment.vehicle)?.name || "—"}</td>
-              <td rowSpan={span}>{driverNameOf(assignment)}{driverEmployeeOf(assignment)?.employee_id && <small className="table-subtext">{driverEmployeeOf(assignment).employee_id}</small>}</td>
-            </>;
-            const actionCell = <td rowSpan={span}>{closed ? <span className="table-subtext">Locked</span> : <div className="table-actions">
-              <button onClick={() => startEdit(assignment)}>Edit</button>
-              <button className="deactivate-action" onClick={() => removeAssignment(assignment)}>Remove</button>
-            </div>}</td>;
-            if (!list.length) return [<tr key={`a-${assignment.id}`} className="group-start">{groupCells}<td colSpan="3" className="muted-cell">No passengers assigned</td>{actionCell}</tr>];
-            return list.map((passenger, index) => {
-              const employee = employeeById.get(passenger.employee);
-              return <tr key={passenger.id} className={index === 0 ? "group-start" : ""}>
-                {index === 0 && groupCells}
-                <td>{fullName(employee)}<small className="table-subtext">{employee?.employee_id}</small></td>
-                <td className="pickup-address-cell">{passenger.pickup_address || "—"}</td>
-                <td>{formatTime(passenger.pickup_time)}</td>
-                {index === 0 && actionCell}
-              </tr>;
-            });
-          })}</tbody>
-        </table></div>}
+            const riders = assignments.flatMap((assignment) => passengersByAssignment.get(assignment.id) || []);
+            const missing = riders.filter((passenger) => !passenger.pickup_address && !passenger.pickup_latitude).length;
+            return <section className="ab-outing" key={outing?.id ?? "none"}>
+              <header className="ab-outing-head">
+                <div>
+                  <h3>{outing?.name || "Outing"}</h3>
+                  <small>{[outing?.date, `${assignments.length} car${assignments.length === 1 ? "" : "s"}`, `${riders.length} passenger${riders.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</small>
+                </div>
+                <div className="ab-outing-tags">
+                  {missing > 0 && <span className="ab-chip ab-chip-warn">{missing} without pickup point</span>}
+                  {outing && <span className={`admin-status admin-status-${outing.status}`}>{outing.status}</span>}
+                </div>
+              </header>
+              <div className="ab-grid">{assignments.map((assignment) => {
+                const list = passengersByAssignment.get(assignment.id) || [];
+                const car = carById.get(assignment.vehicle);
+                const driverId = driverEmployeeOf(assignment)?.employee_id;
+                const seats = car?.seat_capacity ? `${list.length}/${car.seat_capacity} seats` : `${list.length} passenger${list.length === 1 ? "" : "s"}`;
+                return <article className="ab-card" key={assignment.id}>
+                  <header className="ab-card-head">
+                    <span className="ab-car-icon" aria-hidden="true">🚗</span>
+                    <div className="ab-card-title">
+                      <h4>{car?.name || "Car"}</h4>
+                      <small>{[car?.registration_number, seats].filter(Boolean).join(" · ")}</small>
+                    </div>
+                    {closed ? <span className="ab-chip">Locked</span> : <div className="ab-actions">
+                      <button type="button" onClick={() => startEdit(assignment)}>Edit</button>
+                      <button type="button" className="ab-danger" onClick={() => removeAssignment(assignment)}>Remove</button>
+                    </div>}
+                  </header>
+                  <div className="ab-driver">
+                    <span className="ab-label">Driver</span>
+                    <strong>{driverNameOf(assignment)}</strong>
+                    {driverId && <small>{driverId}</small>}
+                  </div>
+                  {!list.length ? <p className="ab-empty">No passengers yet. Use Edit to add employees.</p> : <ol className="ab-list">
+                    {list.map((passenger) => {
+                      const employee = employeeById.get(passenger.employee);
+                      const name = fullName(employee);
+                      const initials = name.split(" ").map((part) => part[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+                      const pinned = passenger.pickup_latitude != null && passenger.pickup_latitude !== "";
+                      return <li key={passenger.id}>
+                        <span className="ab-avatar" aria-hidden="true">{initials || "?"}</span>
+                        <div className="ab-person">
+                          <div className="ab-name"><strong>{name}</strong>{employee?.employee_id && <small>{employee.employee_id}</small>}</div>
+                          {passenger.pickup_address || pinned
+                            ? <span className="ab-pickup" title={passenger.pickup_address || "Pinned on map"}><span aria-hidden="true">📍</span>{passenger.pickup_address || "Pinned on map"}{pinned && <em>on map</em>}</span>
+                            : <span className="ab-pickup ab-pickup-missing">No pickup point yet</span>}
+                        </div>
+                        {passenger.pickup_time && <time className="ab-time">{formatTime(passenger.pickup_time)}</time>}
+                      </li>;
+                    })}
+                  </ol>}
+                </article>;
+              })}</div>
+            </section>;
+          })}
+        </div>}
       </section>}
     </>}
   </div>;
