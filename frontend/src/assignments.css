@@ -291,8 +291,11 @@
 .ab-pickup-none{color:#98a3ae}
 
 /* table colours: coloured header, column lines, shaded outing/car cells, tinted driver row */
-.at-table th{background:#1d5c57;color:#e6f4f0;border-bottom:0}
-.at-table th+th{border-left:1px solid rgba(255,255,255,.08)}
+.at-table th{background:#e4f1ed;color:#2b625a;border-bottom:1px solid #cfe3dd}
+.at-table th+th{border-left:1px solid #d6e8e2}
+.at-panel>.admin-panel-head{background:linear-gradient(120deg,#f2f9f7,#fbfdfc);border-bottom:1px solid #dcebe6}
+.at-panel>.admin-panel-head .eyebrow{color:#3f8c80}
+.at-panel>.admin-panel-head h2{color:#1f3a36}
 .at-table td{border-left:1px solid #edf1f3}
 .at-table td:first-child{border-left:0}
 .at-group{border-top:2px solid #dbe5e8}

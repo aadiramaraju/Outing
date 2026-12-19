@@ -454,7 +454,7 @@ export default function AdminAssignmentsPage() {
         </div>}
       </section>}
 
-      {outings.length > 0 && <section className="admin-panel">
+      {outings.length > 0 && <section className="admin-panel at-panel">
         <div className="admin-panel-head">
           <div><span className="eyebrow">{tableAssignments.length} CAR ASSIGNMENT{tableAssignments.length === 1 ? "" : "S"}</span><h2>Employees and pickup points</h2></div>
           <div className="table-filter"><SearchSelect value={tableOuting} onChange={setTableOuting} options={tableOutingOptions} placeholder="All outings" searchPlaceholder="Search outings…" /></div>
