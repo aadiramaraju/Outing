@@ -146,7 +146,9 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [notFound, setNotFound] = useState("");
-  const addressTouched = useRef(Boolean(initial?.address));
+  // A new pin brings its own place name, replacing the old address, unless the admin types one here.
+  const addressTouched = useRef(false);
+  const latestPoint = useRef(null);
 
   // Without a saved pin, start the map where the admin is (if the browser allows it).
   useEffect(() => {
@@ -162,6 +164,7 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
 
   async function place(next, label) {
     setPoint(next);
+    latestPoint.current = next;
     setResults([]);
     setMessage("");
     setNotFound("");
@@ -171,7 +174,8 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     }
     try {
       const label = await addressAt(next);
-      if (label && !addressTouched.current) setAddress(label);
+      // Ignore a slow answer for a pin that has since moved.
+      if (label && !addressTouched.current && latestPoint.current === next) setAddress(label);
     } catch {
       // The pin is what matters; the address can be typed.
     }
