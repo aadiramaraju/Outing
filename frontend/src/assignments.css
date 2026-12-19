@@ -289,3 +289,18 @@
 .ab-avatar-driver{background:#d7efe8;color:#0f6c63}
 .ab-name .at-driver-tag{flex:none;margin-left:0}
 .ab-pickup-none{color:#98a3ae}
+
+/* table colours: coloured header, column lines, shaded outing/car cells, tinted driver row */
+.at-table th{background:#1d5c57;color:#e6f4f0;border-bottom:0}
+.at-table th+th{border-left:1px solid rgba(255,255,255,.08)}
+.at-table td{border-left:1px solid #edf1f3}
+.at-table td:first-child{border-left:0}
+.at-group{border-top:2px solid #dbe5e8}
+.at-group:nth-of-type(even){background:#fbfcfd}
+.at-group td.at-outing,.at-group td.at-car{background:#f3f8f7}
+.at-group td.at-actions{background:#fafcfc}
+.at-driver-row td.at-employee,.at-driver-row td.at-pickup,.at-driver-row td.at-time{background:#eaf5f1}
+.at-group:hover td.at-employee,.at-group:hover td.at-pickup,.at-group:hover td.at-time{background-color:#f6faf9}
+.at-group:hover .at-driver-row td.at-employee,.at-group:hover .at-driver-row td.at-pickup,.at-group:hover .at-driver-row td.at-time{background:#e2f1ec}
+.at-group tr+tr td.at-employee,.at-group tr+tr td.at-pickup,.at-group tr+tr td.at-time{border-top:1px solid #edf1f3}
+.at-wrap{border-top:1px solid #e3e9ec}
