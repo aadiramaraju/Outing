@@ -9,7 +9,7 @@ from channels.testing import WebsocketCommunicator
 from config.asgi import application
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Driver, Employee, Outing, OutingVehicle, PassengerAssignment, TripTracking, Vehicle
+from .models import Driver, Employee, Outing, OutingVehicle, PassengerAssignment, TripTracking, Vehicle, VehicleLatestLocation
 
 User = get_user_model()
 
@@ -42,6 +42,55 @@ class AuthenticationAndMyOutingTests(APITestCase):
             pickup_latitude="12.971600", pickup_longitude="77.594600",
             pickup_time=timezone.now() + timedelta(minutes=30),
         )
+
+    def test_silent_car_is_switched_off_and_driver_can_switch_back_on(self):
+        trip = TripTracking.objects.create(outing_vehicle=self.outing_vehicle, status="active",
+                                           started_at=timezone.now() - timedelta(hours=2))
+        location = VehicleLatestLocation.objects.create(
+            trip=trip, latitude="12.971600", longitude="77.594600", accuracy_meters=10,
+            recorded_at=timezone.now() - timedelta(hours=1),
+        )
+        VehicleLatestLocation.objects.filter(pk=location.pk).update(received_at=timezone.now() - timedelta(hours=1))
+        self.client.force_authenticate(self.admin)
+        response = self.client.get("/api/tracking/latest/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]["status"], "not_started")
+        trip.refresh_from_db()
+        self.assertEqual(trip.status, "not_started")
+
+        # A car heard from recently stays on.
+        self.client.force_authenticate(self.driver_user)
+        self.assertEqual(self.client.post("/api/tracking/start/", {"outing_vehicle": self.outing_vehicle.id}, format="json").status_code, 200)
+        self.client.post("/api/tracking/location/", {
+            "outing_vehicle": self.outing_vehicle.id, "latitude": "12.972000", "longitude": "77.595000",
+            "accuracy_meters": 8, "recorded_at": timezone.now().isoformat(),
+        }, format="json")
+        self.client.get("/api/tracking/latest/")
+        trip.refresh_from_db()
+        self.assertEqual(trip.status, "active")
+
+    def test_car_parked_for_an_hour_is_switched_off_until_driver_turns_it_on(self):
+        self.client.force_authenticate(self.driver_user)
+        vehicle_id = self.outing_vehicle.id
+        fix = lambda lat: {"outing_vehicle": vehicle_id, "latitude": lat, "longitude": "77.595000",
+                           "accuracy_meters": 8, "recorded_at": timezone.now().isoformat()}
+        self.assertEqual(self.client.post("/api/tracking/start/", {"outing_vehicle": vehicle_id}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/tracking/location/", fix("12.972000"), format="json").status_code, 202)
+        # Pretend the car last really moved 2 hours ago; a fix 50 m away is still "not moved".
+        VehicleLatestLocation.objects.filter(trip__outing_vehicle=self.outing_vehicle).update(moved_at=timezone.now() - timedelta(hours=2))
+        response = self.client.post("/api/tracking/location/", fix("12.972400"), format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["code"], "parked")
+        trip = TripTracking.objects.get(outing_vehicle=self.outing_vehicle)
+        self.assertEqual((trip.status, trip.off_reason), ("not_started", "parked"))
+        # Further fixes are refused until the driver turns location on again.
+        self.assertEqual(self.client.post("/api/tracking/location/", fix("12.972400"), format="json").data["code"], "parked")
+        self.assertEqual(self.client.post("/api/tracking/start/", {"outing_vehicle": vehicle_id}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/tracking/location/", fix("12.972400"), format="json").status_code, 202)
+        # Moving more than 150 m resets the clock.
+        VehicleLatestLocation.objects.filter(trip=trip).update(moved_at=timezone.now() - timedelta(minutes=59))
+        self.assertEqual(self.client.post("/api/tracking/location/", fix("12.980000"), format="json").status_code, 202)
+        self.assertGreater(VehicleLatestLocation.objects.get(trip=trip).moved_at, timezone.now() - timedelta(minutes=1))
 
     def test_superuser_setup_receives_admin_role(self):
         superuser = User.objects.create_superuser(

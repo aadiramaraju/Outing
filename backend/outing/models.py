@@ -159,6 +159,9 @@ class TripTracking(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.NOT_STARTED, db_index=True)
     started_at = models.DateTimeField(null=True, blank=True)
     stopped_at = models.DateTimeField(null=True, blank=True)
+    # Why the server switched location off by itself: "parked" (no movement for an hour)
+    # or "silent" (nothing received for a while). Empty when the driver did it.
+    off_reason = models.CharField(max_length=12, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
 
@@ -169,6 +172,10 @@ class VehicleLatestLocation(models.Model):
     accuracy_meters = models.FloatField(validators=[MinValueValidator(0)])
     recorded_at = models.DateTimeField(db_index=True)
     received_at = models.DateTimeField(auto_now=True)
+    # Where the car last really moved to, and when: GPS drift within PARKED_RADIUS_M doesn't count.
+    anchor_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    anchor_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    moved_at = models.DateTimeField(null=True, blank=True)
 
 
 class VehicleLocation(models.Model):

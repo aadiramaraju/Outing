@@ -350,3 +350,5 @@ a{color:inherit;text-decoration:none}
 .driver-wrap .pickup-person .next-tag{margin-left:7px;padding:2px 6px;border-radius:5px;background:#147d73;color:#fff;font-size:9px;font-style:normal;font-weight:800;letter-spacing:.6px;vertical-align:middle}
 .driver-wrap .pickup-person .route-distance{display:block;margin-top:3px;color:#1f6aa5;font-size:12px;font-weight:700}
 .driver-wrap .pickup-person .route-distance.no-pin{color:#9a6b1c;font-weight:600}
+.driver-parked-notice{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border:1px solid #f3dfb8;background:#fff8ec;color:#8a5a12;font-size:13px;line-height:1.5}
+.driver-parked-notice button{flex:none;border:0;background:none;color:inherit;font-size:18px;line-height:1;cursor:pointer}

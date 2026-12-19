@@ -1,10 +1,12 @@
 import json
+from datetime import timedelta
 
 from django.core.serializers.json import DjangoJSONEncoder
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework import viewsets
@@ -15,6 +17,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
+
+import math
 
 from .models import (
     Driver, Employee, Outing, OutingVehicle, PassengerAssignment, TripTracking,
@@ -72,6 +76,7 @@ class MyOutingView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        _switch_off_silent_trips()
         user = request.user
         # Admins can also ride in a car (they appear in the employee list), so they see their seat like an employee.
         rider = user.role in ("employee", "admin")
@@ -277,6 +282,47 @@ def _broadcast_pickups_changed(*outing_vehicle_ids):
         ))
 
 
+# A car whose phone has sent nothing for this long (browser closed, phone off, no signal)
+# is switched to "location off", so it doesn't stay "on" for hours. The driver's page turns
+# it back on by itself with the next GPS fix.
+SILENT_TRIP_OFF_AFTER = timedelta(minutes=20)
+# A car that stays within PARKED_RADIUS_M for PARKED_OFF_AFTER is switched off and stays off
+# until the driver turns location on again.
+PARKED_OFF_AFTER = timedelta(hours=1)
+PARKED_RADIUS_M = 150
+PARKED_MESSAGE = "Location was turned off because the car hasn't moved for an hour. Turn it on again when you start driving."
+
+
+def _metres_between(lat1, lng1, lat2, lng2):
+    lat1, lng1, lat2, lng2 = (math.radians(float(value)) for value in (lat1, lng1, lat2, lng2))
+    a = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
+    return 12742000 * math.asin(math.sqrt(a))
+
+
+def _switch_off(trip, reason, when):
+    updated = TripTracking.objects.filter(pk=trip.pk, status=TripTracking.Status.ACTIVE).update(
+        status=TripTracking.Status.NOT_STARTED, stopped_at=when, off_reason=reason, updated_at=timezone.now()
+    )
+    if updated:
+        _broadcast_trip(trip)
+    return bool(updated)
+
+
+def _switch_off_silent_trips():
+    now = timezone.now()
+    cutoff = now - SILENT_TRIP_OFF_AFTER
+    active = TripTracking.objects.filter(status=TripTracking.Status.ACTIVE)
+    for trip in active.filter(latest_location__moved_at__lt=now - PARKED_OFF_AFTER):
+        _switch_off(trip, "parked", now)
+    silent = active.filter(
+        Q(latest_location__received_at__lt=cutoff)
+        | Q(latest_location__isnull=True, started_at__lt=cutoff)
+    ).select_related("latest_location")
+    for trip in silent:
+        last_heard = getattr(getattr(trip, "latest_location", None), "received_at", None) or trip.started_at
+        _switch_off(trip, "silent", last_heard)
+
+
 def _broadcast_trip(trip):
     """Push a trip's current status/location to everyone watching that car."""
     channel_layer = get_channel_layer()
@@ -314,7 +360,9 @@ class TripStartView(APIView):
                 trip.status = TripTracking.Status.ACTIVE
                 trip.started_at = timezone.now()
                 trip.stopped_at = None
-                trip.save(update_fields=["status", "started_at", "stopped_at", "updated_at"])
+                trip.off_reason = ""
+                trip.save(update_fields=["status", "started_at", "stopped_at", "off_reason", "updated_at"])
+                VehicleLatestLocation.objects.filter(trip=trip).update(anchor_latitude=None, anchor_longitude=None, moved_at=None)
                 if assignment.outing.status == Outing.Status.SCHEDULED:
                     assignment.outing.status = Outing.Status.ACTIVE
                     assignment.outing.save(update_fields=["status", "updated_at"])
@@ -389,6 +437,8 @@ class LocationUpdateView(APIView):
                     "outing_vehicle__outing", "outing_vehicle__vehicle", "outing_vehicle__driver__user"
                 ).get(outing_vehicle_id=data["outing_vehicle"], outing_vehicle__driver__user=request.user, outing_vehicle__outing__is_deleted=False)
                 if trip.status != TripTracking.Status.ACTIVE:
+                    if trip.off_reason == "parked":
+                        return Response({"detail": PARKED_MESSAGE, "code": "parked"}, status=409)
                     return Response({"detail": "Start the assigned trip before sending GPS updates."}, status=409)
                 latest = getattr(trip, "latest_location", None)
                 if latest and data["recorded_at"] < latest.recorded_at:
@@ -397,12 +447,22 @@ class LocationUpdateView(APIView):
                     "latitude": data["latitude"], "longitude": data["longitude"],
                     "accuracy_meters": data["accuracy_meters"], "recorded_at": data["recorded_at"],
                 }
-                VehicleLatestLocation.objects.update_or_create(trip=trip, defaults=location_values)
+                # Has the car really moved (beyond GPS drift) since the last anchor point?
+                now = timezone.now()
+                anchored = latest and latest.anchor_latitude is not None and latest.moved_at
+                if anchored and _metres_between(latest.anchor_latitude, latest.anchor_longitude,
+                                                data["latitude"], data["longitude"]) <= PARKED_RADIUS_M:
+                    moved = {"anchor_latitude": latest.anchor_latitude, "anchor_longitude": latest.anchor_longitude, "moved_at": latest.moved_at}
+                else:
+                    moved = {"anchor_latitude": data["latitude"], "anchor_longitude": data["longitude"], "moved_at": now}
+                VehicleLatestLocation.objects.update_or_create(trip=trip, defaults={**location_values, **moved})
                 if settings.STORE_LOCATION_HISTORY:
                     VehicleLocation.objects.create(trip=trip, **location_values)
                 trip.refresh_from_db()
         except TripTracking.DoesNotExist:
             return Response({"detail": "Assigned trip has not been started."}, status=409)
+        if moved["moved_at"] < now - PARKED_OFF_AFTER and _switch_off(trip, "parked", now):
+            return Response({"detail": PARKED_MESSAGE, "code": "parked"}, status=409)
         channel_layer = get_channel_layer()
         if channel_layer:
             async_to_sync(channel_layer.group_send)(
@@ -416,6 +476,7 @@ class LatestLocationsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        _switch_off_silent_trips()
         assignments = _tracking_access_queryset(request.user)
         trips = TripTracking.objects.filter(
             outing_vehicle__in=assignments
@@ -427,6 +488,7 @@ class OutingTrackingView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, outing_id):
+        _switch_off_silent_trips()
         assignments = _tracking_access_queryset(request.user).filter(outing_id=outing_id)
         trips = TripTracking.objects.filter(outing_vehicle__in=assignments).select_related(
             "outing_vehicle__outing", "outing_vehicle__vehicle", "outing_vehicle__driver__user"

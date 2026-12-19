@@ -46,6 +46,7 @@ export default function DriverDashboard() {
   const [workingPickup, setWorkingPickup] = useState(null);
   const [sharingTrip, setSharingTrip] = useState(null);
   const [gpsError, setGpsError] = useState("");
+  const [parkedNotice, setParkedNotice] = useState(""); // server turned location off: no movement for an hour
   const [pageError, setPageError] = useState("");
   const [lastSentAt, setLastSentAt] = useState(null);
   const [driverPoint, setDriverPoint] = useState(null); // last position sent, for the pickup order
@@ -143,11 +144,45 @@ export default function DriverDashboard() {
       setDriverPoint([position.coords.latitude, position.coords.longitude]);
       setGpsError("");
     } catch (error) {
+      // Parked for an hour: the server turned location off. Stop sending until the driver turns it on.
+      if (/hasn't moved for an hour/i.test(error.message || "")) {
+        stopBrowserWatcher();
+        sessionStorage.setItem(MANUAL_OFF_KEY, "1");
+        setSharingTrip(null);
+        setTrips((current) => current.map((item) => item.outing_vehicle_id === outingVehicleId ? { ...item, trip_status: "not_started" } : item));
+        setParkedNotice(error.message);
+        setGpsError("");
+        return;
+      }
+      // The server switches a car off after 20 minutes of silence (e.g. the screen was off).
+      // If the driver didn't turn it off themselves, switch it back on and resend this fix.
+      if (/start the assigned trip/i.test(error.message || "") && !sessionStorage.getItem(MANUAL_OFF_KEY)) {
+        try {
+          await apiRequest("/tracking/start/", { method: "POST", body: JSON.stringify({ outing_vehicle: outingVehicleId }) });
+          await apiRequest("/tracking/location/", {
+            method: "POST",
+            body: JSON.stringify({
+              outing_vehicle: outingVehicleId,
+              latitude: position.coords.latitude.toFixed(6),
+              longitude: position.coords.longitude.toFixed(6),
+              accuracy_meters: position.coords.accuracy,
+              recorded_at: new Date(position.timestamp).toISOString(),
+            }),
+          });
+          setLastSentAt(new Date());
+          setDriverPoint([position.coords.latitude, position.coords.longitude]);
+          setGpsError("");
+          return;
+        } catch (retryError) {
+          setGpsError(retryError.message || "The latest GPS update could not be sent.");
+          return;
+        }
+      }
       setGpsError(error.message || "The latest GPS update could not be sent.");
     } finally {
       sendingRef.current = false;
     }
-  }, []);
+  }, [stopBrowserWatcher]);
 
   const beginBrowserWatcher = useCallback((outingVehicleId, firstPosition) => {
     latestPositionRef.current = firstPosition;
@@ -229,6 +264,7 @@ export default function DriverDashboard() {
 
   function turnOn(trip) {
     sessionStorage.removeItem(MANUAL_OFF_KEY);
+    setParkedNotice("");
     startTrip(trip);
   }
 
@@ -277,6 +313,7 @@ export default function DriverDashboard() {
         <h1 className="driver-page-title">Your trip details</h1>
 
         {pageError && <div className="notice notice-error" role="alert">{pageError}</div>}
+        {parkedNotice && <div className="notice driver-parked-notice" role="status">⏸ {parkedNotice}<button onClick={() => setParkedNotice("")} aria-label="Close">×</button></div>}
         {gpsError && <div className="notice notice-error driver-gps-error" role="alert">{gpsError}</div>}
 
         {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your assigned trips…</p></section>
