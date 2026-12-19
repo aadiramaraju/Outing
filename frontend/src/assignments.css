@@ -204,7 +204,8 @@
 }
 /* wide screens: one passenger per line — number, employee, pickup point + map, time, delete */
 @media (min-width:1001px){
-  .passenger-row.pr{grid-template-columns:28px minmax(0,1fr) minmax(0,1.5fr) minmax(190px,.8fr) 40px;align-items:end;gap:12px;padding:12px 14px}
+  .passenger-row.pr.pr-open{grid-template-columns:28px minmax(0,1fr) minmax(0,1.5fr) minmax(190px,.8fr) 40px;align-items:end;gap:12px;padding:12px 14px}
+  .pr-open .pr-done{order:6;grid-column:1/-1;justify-self:end}
   .pr-head,.pr-body{display:contents}
   .pr-head .pr-index{order:1}
   .pr-head .pr-employee{order:2;max-width:none}
@@ -238,21 +239,30 @@
 }
 .admin-panel.assign-panel{overflow:visible} /* lets the Save bar stick to the bottom of the screen */
 
-/* phones: each passenger is one summary line; "Edit" opens its boxes, "Done" closes them */
+/* every screen: each saved passenger is one summary line; "Edit" opens its boxes, "Done" closes them */
 .pr-summary,.pr-done{display:none}
+.passenger-row.pr:not(.pr-open){padding:11px 14px}
+.pr:not(.pr-open) .pr-head,.pr:not(.pr-open) .pr-body{display:none}
+.pr:not(.pr-open) .pr-summary{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:12px}
+.pr-summary .pr-index{margin:0}
+.pr-summary-text{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) 190px;align-items:center;gap:14px;min-width:0}
+.pr-summary-text strong{overflow:hidden;color:#2f3e4e;font-size:14px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.pr-summary-text strong small{margin-left:6px;color:#98a3ae;font-size:11.5px;font-weight:500}
+.pr-summary-pickup{display:block;min-width:0;overflow:hidden;color:#5a6878;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.pr-summary-pickup .pr-pinned{margin-left:6px}
+.pr-summary-missing{color:#b25e09;font-weight:600}
+.pr-summary-time{color:#7f8b98;font-size:12.5px;white-space:nowrap}
+.pr-toggle{min-height:36px;padding:0 16px;border:1px solid #d4e6e2;border-radius:9px;background:#fff;color:#0c8278;font-size:13px;font-weight:700}
+.pr-toggle:hover{background:#eef8f5}
+.pr-open{border-color:#9fd3c2!important;box-shadow:0 0 0 3px rgba(16,127,117,.07)}
+.pr-open .pr-done{display:block;min-height:40px;padding:0 22px;border:0;border-radius:9px;background:#e3f2ee;color:#0c6f66;font-size:13.5px;font-weight:700}
 @media (max-width:700px){
   .passenger-row.pr:not(.pr-open){padding:11px 12px}
-  .pr:not(.pr-open) .pr-head,.pr:not(.pr-open) .pr-body{display:none}
-  .pr:not(.pr-open) .pr-summary{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:10px}
-  .pr-summary .pr-index{margin:0}
-  .pr-summary-text{display:grid;gap:3px;min-width:0}
-  .pr-summary-text strong{overflow:hidden;color:#2f3e4e;font-size:14px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
-  .pr-summary-text strong small{margin-left:6px;color:#98a3ae;font-size:11px;font-weight:500}
-  .pr-summary-pickup{display:block;min-width:0;overflow:hidden;color:#5a6878;font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
-  .pr-summary-pickup .pr-pinned{margin-left:6px}
-  .pr-summary-missing{color:#b25e09;font-weight:600}
-  .pr-summary-time{color:#7f8b98;font-size:12px}
-  .pr-toggle{min-height:36px;padding:0 14px;border:1px solid #d4e6e2;border-radius:9px;background:#fff;color:#0c8278;font-size:13px;font-weight:700}
-  .pr-open{border-color:#9fd3c2;box-shadow:0 0 0 3px rgba(16,127,117,.07)}
-  .pr-open .pr-done{display:block;min-height:40px;border:0;border-radius:9px;background:#e3f2ee;color:#0c6f66;font-size:13.5px;font-weight:700}
+  .pr:not(.pr-open) .pr-summary{grid-template-columns:24px minmax(0,1fr) auto;gap:10px}
+  .pr-summary-text{grid-template-columns:minmax(0,1fr);gap:3px}
+  .pr-summary-pickup{font-size:12.5px}
+  .pr-summary-time{font-size:12px}
 }
+/* table: keep outing, dates, car, driver and employee names on one line */
+.at-outing strong,.at-outing small,.at-car strong,.at-driver strong,.at-employee strong{white-space:nowrap}
+.at-car small{white-space:nowrap}

@@ -149,6 +149,11 @@ export default function AdminAssignmentsPage() {
     setEditor(null);
   }
 
+  // Cancel/× on the car form: editing a listed car closes the whole panel; a new car goes back to the outing.
+  function closeEditor() {
+    if (editor?.assignmentId) closePanel(); else setEditor(null);
+  }
+
   function chooseOuting(value) {
     setOutingId(value);
     const outing = outingById.get(Number(value));
@@ -266,7 +271,7 @@ export default function AdminAssignmentsPage() {
       setNotice(editor.assignmentId
         ? `${carName} updated: ${fullName(drivingEmployee)} driving, ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`
         : `${carName} assigned with ${fullName(drivingEmployee)} driving and ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`);
-      setEditor(null);
+      closePanel();
       await loadData();
     } catch (requestError) {
       setError(requestError.message || "Assignments could not be saved. Check the list for any rows already saved.");
@@ -316,7 +321,7 @@ export default function AdminAssignmentsPage() {
             ? "Change the car or driver, add or remove passengers, or set their pickup points. Nothing is saved until you press Save changes."
             : "Choose a car and who drives it, then add the passengers and their pickup points."}</p>
         </div>
-        <button type="button" className="panel-close" onClick={() => setEditor(null)} aria-label="Close car editor" title="Close without saving">×</button>
+        <button type="button" className="panel-close" onClick={closeEditor} aria-label="Close car editor" title="Close without saving">×</button>
       </div>
       <div className="car-editor-section"><span className="car-editor-step">1</span><strong>Car and driver</strong></div>
       <div className="car-editor-grid">
@@ -397,39 +402,10 @@ export default function AdminAssignmentsPage() {
 
       <div className="car-editor-actions">
         {showErrors && !canSave && <span className="car-editor-hint">{validationMessage()}</span>}
-        <button type="button" className="secondary-button" onClick={() => setEditor(null)}>Cancel</button>
+        <button type="button" className="secondary-button" onClick={closeEditor}>Cancel</button>
         <button className="admin-primary-link" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Assign car"}</button>
       </div>
     </form>;
-  }
-
-  function renderOutingCars() {
-    // While one car is being edited, show only that car's editor, not every other car above it.
-    if (!outingAssignments.length || editor?.assignmentId) return null;
-    return <div className="outing-cars">
-      <div className="outing-cars-head"><strong>Already assigned for this outing</strong><span>{outingAssignments.length} car{outingAssignments.length === 1 ? "" : "s"}</span></div>
-      <div className="car-card-grid">
-        {outingAssignments.map((assignment) => {
-          const list = passengersByAssignment.get(assignment.id) || [];
-          const car = carById.get(assignment.vehicle);
-          const active = editor?.assignmentId === assignment.id;
-          return <article className={`car-card${active ? " car-card-active" : ""}`} key={assignment.id}>
-            <header>
-              <div><h4>{car?.name || "—"}</h4><small>Driver · {driverNameOf(assignment)}</small></div>
-              <span className="seat-pill">{list.length} / {car?.seat_capacity || 5}</span>
-            </header>
-            {list.length ? <ul>{list.map((passenger) => {
-              const employee = employeeById.get(passenger.employee);
-              return <li key={passenger.id}><span>{fullName(employee)}</span><small>{[passenger.pickup_address, passenger.pickup_time && formatTime(passenger.pickup_time)].filter(Boolean).join(" · ") || "No pickup details"}</small></li>;
-            })}</ul> : <p className="car-card-empty">No passengers assigned</p>}
-            {!outingClosed && <footer>
-              <button type="button" className="table-action-button" onClick={() => startEdit(assignment)} disabled={active}>{active ? "Editing…" : "Edit"}</button>
-              <button type="button" className="table-action-button danger" onClick={() => removeAssignment(assignment)}>Remove</button>
-            </footer>}
-          </article>;
-        })}
-      </div>
-    </div>;
   }
 
   return <div className="admin-page">
@@ -450,7 +426,7 @@ export default function AdminAssignmentsPage() {
           <div><span className="eyebrow">CAR AND PASSENGERS</span><h2>{editor?.assignmentId ? "Edit car assignment" : "Assign employees to a car"}</h2></div>
           <button className="panel-close" onClick={closePanel} aria-label="Close">×</button>
         </div>
-        <div className="assign-body">
+        {editor?.assignmentId ? <div className="assign-body assign-body-edit">{renderEditor()}</div> : <div className="assign-body">
           <div className="assign-step">
             <span className="step-number">1</span>
             <div className="field outing-field"><span>Outing</span>
@@ -468,14 +444,13 @@ export default function AdminAssignmentsPage() {
                 <span className={`admin-status admin-status-${selectedOuting.status}`}>{selectedOuting.status}</span>
               </div>
               {outingClosed && <p className="passenger-empty">This outing is {selectedOuting.status}; assignments can no longer be changed.</p>}
-              {renderOutingCars()}
               {!outingClosed && (editor ? renderEditor() : <button type="button" className="add-car-button" onClick={startNewCar}
                 disabled={!cars.some((car) => car.is_active && !outingAssignments.some((row) => row.vehicle === car.id))}>
                 + {outingAssignments.length ? "Assign another car" : "Assign a car"}
               </button>)}
             </div>
           </div>}
-        </div>
+        </div>}
       </section>}
 
       {outings.length > 0 && <section className="admin-panel">
