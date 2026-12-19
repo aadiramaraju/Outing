@@ -9,6 +9,7 @@ const fullName = (person) => person ? [person.first_name, person.last_name].filt
 const formatTime = (value) => value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
 const initials = (name) => name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?";
 const DEFAULT_SEATS = 5;
+const NEW_CAR = "new"; // car select value for "create a new car with this name"
 
 export default function AdminOutingPreviewPage() {
   const [outings, setOutings] = useState([]);
@@ -135,7 +136,8 @@ export default function AdminOutingPreviewPage() {
   }
 
   function startNewCar() {
-    setEditor({ assignmentId: null, carId: "", driverId: "", selected: [], moves: {} });
+    // No free car left: start straight on "New car" so the admin only types its name.
+    setEditor({ assignmentId: null, carId: freeCars.length ? "" : NEW_CAR, newCarName: "", driverId: "", selected: [], moves: {} });
     setNotice("");
     setError("");
   }
@@ -154,7 +156,7 @@ export default function AdminOutingPreviewPage() {
   const hasChanges = editor && (!editor.assignmentId
     || editor.selected.length !== original.length || editor.selected.some((id) => !original.includes(id))
     || Object.keys(editor.moves).length > 0);
-  const canSave = editor && !saving && editor.carId && editor.driverId && staying.length <= editorCapacity && hasChanges;
+  const canSave = editor && !saving && editor.carId && (editor.carId !== NEW_CAR || editor.newCarName?.trim()) && editor.driverId && staying.length <= editorCapacity && hasChanges;
 
   async function saveEditor() {
     if (!canSave) return;
@@ -163,6 +165,14 @@ export default function AdminOutingPreviewPage() {
     try {
       let assignmentId = editor.assignmentId;
       let driverName = "";
+      let carId = Number(editor.carId);
+      let newCarName = "";
+      if (!assignmentId && editor.carId === NEW_CAR) {
+        // Same as Cars → add car: only a name is needed (5 seats).
+        const createdCar = await apiRequest("/vehicles/", { method: "POST", body: JSON.stringify({ name: editor.newCarName.trim() }) });
+        carId = createdCar.id;
+        newCarName = createdCar.name;
+      }
       if (!assignmentId) {
         const employee = employeeById.get(Number(editor.driverId));
         driverName = fullName(employee);
@@ -173,7 +183,7 @@ export default function AdminOutingPreviewPage() {
         const driver = currentDrivers.find((row) => row.email?.toLowerCase() === employee.email?.toLowerCase());
         if (!driver) throw new Error("Driver access could not be enabled for the selected employee.");
         const created = await apiRequest("/assignments/vehicle/", {
-          method: "POST", body: JSON.stringify({ outing: Number(outingId), vehicle: Number(editor.carId), driver: driver.id }),
+          method: "POST", body: JSON.stringify({ outing: Number(outingId), vehicle: carId, driver: driver.id }),
         });
         assignmentId = created.id;
       }
@@ -216,7 +226,7 @@ export default function AdminOutingPreviewPage() {
           added += 1;
         }
       }
-      const name = carById.get(Number(editor.carId))?.name || "Car";
+      const name = newCarName || carById.get(carId)?.name || "Car";
       const parts = [added && `${added} added`, moved && `${moved} moved in`, sent && `${sent} moved to another car`, removed && `${removed} removed`].filter(Boolean);
       setNotice(editor.assignmentId
         ? `${name} updated${parts.length ? `: ${parts.join(", ")}` : ""}.`
@@ -272,10 +282,10 @@ export default function AdminOutingPreviewPage() {
 
   function renderAddCard() {
     if (editor?.assignmentId !== null || !editor) {
-      return <button type="button" className="add-car-card" onClick={startNewCar} disabled={Boolean(editor) || !freeCars.length}>
+      return <button type="button" className="add-car-card" onClick={startNewCar} disabled={Boolean(editor)}>
         <span className="add-car-plus">+</span>
         <strong>Add car</strong>
-        <small>{freeCars.length ? "Choose a car, the driver and the employees" : "All active cars are already on this outing"}</small>
+        <small>{freeCars.length ? "Choose a car or add a new one, then the driver and employees" : "All cars are on this outing. Add a new car by its name."}</small>
       </button>;
     }
     const driverOptions = unassignedEmployees.filter((employee) => !editorSelected.has(String(employee.id)))
@@ -285,8 +295,13 @@ export default function AdminOutingPreviewPage() {
       <div className="add-car-fields">
         <div className="field"><span>Car</span>
           <SearchSelect value={editor.carId} onChange={(value) => setEditor((current) => ({ ...current, carId: value }))}
-            options={freeCars.map((car) => ({ value: car.id, label: car.name || car.registration_number, hint: `${car.seat_capacity} seats` }))}
+            options={[...freeCars.map((car) => ({ value: car.id, label: car.name || car.registration_number, hint: `${car.seat_capacity} seats` })),
+              { value: NEW_CAR, label: "+ New car", hint: "type its name" }]}
             placeholder="Choose a car" searchPlaceholder="Search cars…" emptyText="No free cars" /></div>
+        {editor.carId === NEW_CAR && <label className="field"><span>New car name</span>
+          <input className="new-car-input" value={editor.newCarName} autoFocus maxLength={80} placeholder="e.g. Swift, Innova, Kiran's car"
+            onChange={(event) => setEditor((current) => ({ ...current, newCarName: event.target.value }))} />
+          <small className="picker-note">Saved in Cars with 5 seats, like adding a car there.</small></label>}
         <div className="field"><span>Driving the vehicle</span>
           <SearchSelect value={editor.driverId} onChange={(value) => setEditor((current) => ({ ...current, driverId: value }))}
             options={driverOptions} placeholder="Choose an employee" searchPlaceholder="Search by name or ID…" emptyText="No free employees" /></div>

@@ -137,3 +137,7 @@
 .preview-card-editing .passenger-info small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .preview-card-editing .passenger-edit{flex:1 1 100%;width:auto;min-width:0;padding-left:40px}
 .preview-card-editing .passenger-edit .ss{flex:1;min-width:0}
+
+/* Add car → "+ New car": name box */
+.new-car-input{width:100%;min-height:40px;padding:8px 11px;border:1px solid #dce2e8;border-radius:8px;background:#fff;color:#334254;font:500 13px "DM Sans",sans-serif;outline:none}
+.new-car-input:focus{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1)}
