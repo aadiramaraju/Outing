@@ -350,8 +350,8 @@ export default function AdminOutingPreviewPage() {
 
       {editing && <div className="add-car-fields edit-picker">{renderPassengerPicker()}</div>}
 
-      <ul className="passenger-list" style={{ "--seats": capacity }}>{/* same card size for every car: one row per passenger seat */}
-        {!rows.length && !incoming.length && <li className="passenger-none">{editing ? "No passengers selected" : "No passengers yet"}</li>}
+      <ul className="passenger-list">
+        {!rows.length && !incoming.length && <li className={`passenger-none${editing ? "" : " passenger-none-overlay"}`}>{editing ? "No passengers selected" : "No passengers yet"}</li>}
         {rows.map(({ id, employee, passenger }) => {
           const name = fullName(employee);
           const target = editing ? targetOf(id) : editor && editorSelected.has(id) ? targetOf(id) : assignment.id;
@@ -390,6 +390,11 @@ export default function AdminOutingPreviewPage() {
               <em>{passenger ? `Moving in from ${carName(passenger.outing_vehicle)}` : "New passenger"}</em></div>
           </li>;
         })}
+        {/* Invisible rows for empty seats, built like a passenger row, so every card is exactly as tall as a full car. */}
+        {!editing && Array.from({ length: Math.max(0, capacity - rows.length - incoming.length) }, (_, index) =>
+          <li key={`spacer-${index}`} className="seat-spacer" aria-hidden="true">
+            <span className="avatar" /><div className="passenger-info"><strong>&nbsp;</strong><small>&nbsp;</small></div>
+          </li>)}
       </ul>
 
       {!closed && (editing ? renderEditorFoot() : <footer className="preview-card-foot">
