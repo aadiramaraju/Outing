@@ -29,9 +29,9 @@ function FlyTo({ point }) {
 
 const round6 = (value) => Math.round(value * 1e6) / 1e6;
 
-async function getJson(url) {
+async function getJson(url, timeoutMs = 10000) {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 10000);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -95,6 +95,7 @@ function withoutExtraWords(text) {
   return text.replace(EXTRA_WORDS, " ").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
 }
 const STATION_KINDS = new Set(["station", "train_station", "stop", "halt", "subway_entrance", "platform", "stop_position"]);
+let photonSlowUntil = 0;
 const MAX_KM = 300; // pickups are around the office, not in another state
 
 function kmBetween([lat1, lng1], [lat2, lng2]) {
@@ -106,14 +107,27 @@ function kmBetween([lat1, lng1], [lat2, lng2]) {
 // Returns [{ id, label, point: [lat, lng], kind }], nearby places only, stations first when asked for one.
 async function searchPlaces(rawText, near, wantsStation = false) {
   const text = withoutCity(rawText);
+  const fromPhoton = async (timeoutMs) => {
+    const data = await getJson(`${PHOTON}/api/?limit=15&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`, timeoutMs);
+    return (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
+      .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]], kind: feature.properties?.osm_value, road: feature.properties?.osm_key === "highway" && !STATION_KINDS.has(feature.properties?.osm_value) }));
+  };
+  // Backup, limited to about 65 km around the map so "Inorbit Mall" is the Hyderabad one, not Mumbai's.
+  const fromNominatim = async () => {
+    const box = [near[1] - 0.6, near[0] + 0.6, near[1] + 0.6, near[0] - 0.6].join(",");
+    const data = await getJson(`${NOMINATIM}/search?format=jsonv2&limit=8&countrycodes=in&viewbox=${box}&bounded=1&q=${encodeURIComponent(text)}`);
+    return data.map((result) => ({ id: `n${result.place_id}`, label: shortName(result.display_name), point: [Number(result.lat), Number(result.lon)], kind: result.type, road: result.category === "highway" && !STATION_KINDS.has(result.type) }));
+  };
+  // Photon is sometimes slow: give it 7 s, then the backup, then Photon once more with longer to answer.
+  // After a slow answer, use the backup first for a minute so each retry doesn't wait again.
   let found;
   try {
-    const data = await getJson(`${PHOTON}/api/?limit=15&lang=en&q=${encodeURIComponent(text)}&lat=${near[0]}&lon=${near[1]}`);
-    found = (data.features || []).filter((feature) => !feature.properties?.countrycode || feature.properties.countrycode === "IN")
-      .map((feature, index) => ({ id: `p${index}-${feature.properties?.osm_id}`, label: photonLabel(feature.properties), point: [feature.geometry.coordinates[1], feature.geometry.coordinates[0]], kind: feature.properties?.osm_value, road: feature.properties?.osm_key === "highway" && !STATION_KINDS.has(feature.properties?.osm_value) }));
+    if (Date.now() < photonSlowUntil) throw new Error("Photon was slow just now");
+    found = await fromPhoton(7000);
   } catch {
-    const data = await getJson(`${NOMINATIM}/search?format=jsonv2&limit=6&countrycodes=in&q=${encodeURIComponent(text)}`);
-    found = data.map((result) => ({ id: `n${result.place_id}`, label: shortName(result.display_name), point: [Number(result.lat), Number(result.lon)], kind: result.type }));
+    photonSlowUntil = Math.max(photonSlowUntil, Date.now() + 60000);
+    try { found = await fromNominatim(); }
+    catch { found = await fromPhoton(15000); }
   }
   const nearby = found.filter((result) => kmBetween(result.point, near) <= MAX_KM);
   // "Inorbit Mall" should list the mall before "Inorbit Mall Road"; stations first when one was asked for.
