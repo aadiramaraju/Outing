@@ -267,8 +267,8 @@ class PassengerAssignmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = PassengerAssignment
         fields = ("id", "outing_vehicle", "employee", "pickup_address", "pickup_latitude",
-                  "pickup_longitude", "pickup_time", "pickup_status", "created_at")
-        read_only_fields = ("created_at",)
+                  "pickup_longitude", "pickup_time", "pickup_status", "route_order", "created_at")
+        read_only_fields = ("route_order", "created_at")
 
     def validate(self, attrs):
         if self.instance and "employee" in attrs:

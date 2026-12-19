@@ -1,30 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "../live-map.css";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
+import { clockTime, distanceKm, isPaused, toPoint, useNow } from "../lib/tracking.js";
 import ArrivalEstimate from "../components/ArrivalEstimate.jsx";
 
 const DEFAULT_CENTER = [12.9716, 77.5946];
 const WS_PROTOCOL = window.location.protocol === "https:" ? "wss" : "ws";
 const WS_BASE_URL = (import.meta.env.VITE_WS_BASE_URL || `${WS_PROTOCOL}://${window.location.hostname}:8001/ws`).replace(/\/$/, "");
 const carIcon = L.divIcon({ className: "map-car-icon", html: "<span>🚐</span>", iconSize: [38, 38], iconAnchor: [19, 19] });
-// Grey marker for a car whose driver turned location off, labelled with when it was last seen.
+// Short "2:41 PM" (or "18 Dec, 2:41 PM") label for car markers.
 function shortTime(value) {
   if (!value) return "";
   const date = new Date(value);
   const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
 }
-const lastSeenIcon = (recordedAt) => L.divIcon({
-  className: "map-car-icon map-car-off",
-  html: `<span>🚐</span><em>Last seen ${shortTime(recordedAt)}</em>`,
-  iconSize: [38, 38], iconAnchor: [19, 19],
-});
 // Location is on but the driver's phone stopped sending (screen off, no signal).
 const pausedIcon = (recordedAt) => L.divIcon({
   className: "map-car-icon map-car-off map-car-paused",
@@ -33,6 +28,35 @@ const pausedIcon = (recordedAt) => L.divIcon({
 });
 const myPickupIcon = L.divIcon({ className: "map-pickup-icon map-pickup-mine", html: "<span>📍</span>", iconSize: [30, 30], iconAnchor: [15, 28] });
 const pickupIcon = L.divIcon({ className: "map-pickup-icon", html: "<span>●</span>", iconSize: [24, 24], iconAnchor: [12, 12] });
+
+// Admin map: each car has its own colour, used for its marker, its pickup dots and its route line.
+const CAR_COLORS = ["#1e88e5", "#f57c00", "#8e24aa", "#e53935", "#00897b", "#6d4c41", "#3949ab", "#c2185b", "#7cb342", "#00acc1"];
+// kind: "live" | "paused" | "off"
+function colouredCarIcon(kind, color, recordedAt, faded) {
+  const label = kind === "paused" ? `<em>Signal lost · ${shortTime(recordedAt)}</em>` : kind === "off" ? `<em>Last seen ${shortTime(recordedAt)}</em>` : "";
+  const classes = ["map-car-icon", "map-car-coloured", kind !== "live" && "map-car-off", kind === "paused" && "map-car-paused", faded && "map-faded"].filter(Boolean).join(" ");
+  return L.divIcon({ className: classes, html: `<span style="--car:${color}">🚐</span>${label}`, iconSize: [38, 38], iconAnchor: [19, 19] });
+}
+// Numbered pickup dot in the car's colour; a tick once the employee is picked up.
+function colouredPickupIcon(color, number, done, faded) {
+  const classes = ["map-pickup-icon", "map-pickup-coloured", done && "is-done", faded && "map-faded"].filter(Boolean).join(" ");
+  return L.divIcon({ className: classes, html: `<span style="--car:${color}">${done ? "✓" : number || ""}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+}
+// Pickup order for one car: the driver's planned order when there is one, else nearest-first from the car.
+function orderStops(start, stops) {
+  if (stops.length && stops.every((stop) => stop.order)) return [...stops].sort((a, b) => a.order - b.order);
+  const left = [...stops];
+  const ordered = [];
+  let from = start || left[0]?.position;
+  while (left.length) {
+    let best = 0;
+    left.forEach((stop, index) => { if (distanceKm(from, stop.position) < distanceKm(from, left[best].position)) best = index; });
+    const [next] = left.splice(best, 1);
+    ordered.push(next);
+    from = next.position;
+  }
+  return ordered;
+}
 
 function normalizeRows(trackingRows, assignments = [], outingMap = new Map(), vehicleMap = new Map(), driverMap = new Map()) {
   const byAssignment = new Map(trackingRows.map((row) => [row.outing_vehicle, row]));
@@ -89,6 +113,8 @@ export default function LiveMapPage() {
   const [liveOutings, setLiveOutings] = useState(new Set());
   const socketSetRef = useRef(new Set());
   const [myRoute, setMyRoute] = useState(null); // my place in the driver's planned pickup order
+  const [filterCar, setFilterCar] = useState(""); // admin: show only this car ("" = all cars)
+  const [focusCar, setFocusCar] = useState(null); // admin: car tapped in the list; the others fade
   const navigate = useNavigate();
 
   const load = useCallback(async (quiet = false) => {
@@ -115,6 +141,7 @@ export default function LiveMapPage() {
             return {
               name: [employee?.first_name, employee?.last_name].filter(Boolean).join(" ") || employee?.username || "Passenger",
               address: passenger.pickup_address, status: passenger.pickup_status, self: false,
+              carId: passenger.outing_vehicle, pickupId: passenger.id, order: passenger.route_order || null,
               position: toPoint(passenger.pickup_latitude, passenger.pickup_longitude),
             };
           }));
@@ -188,6 +215,10 @@ export default function LiveMapPage() {
             return;
           }
           if (payload.type === "route") {
+            // Admin map: renumber that car's pickup dots in the driver's new order.
+            const order = new Map((payload.route?.stops || []).map((stop) => [stop.pickup_id, stop.route_order]));
+            setPickups((current) => current.map((pickup) => pickup.carId && pickup.carId === payload.route?.outing_vehicle
+              ? { ...pickup, order: order.get(pickup.pickupId) || null } : pickup));
             setMyRoute((current) => {
               if (!current?.pickupId) return current;
               const stops = payload.route?.stops || [];
@@ -257,11 +288,27 @@ export default function LiveMapPage() {
   const now = useNow(5000);
   const paused = (row) => isPaused(row.status, row.location, row.receivedAt, now);
   // Green markers: location on and updates arriving. Paused: location on but the phone went quiet.
-  const liveRows = rows.filter((row) => asPosition(row.location) && row.status === "active" && !paused(row));
-  const pausedRows = rows.filter((row) => asPosition(row.location) && row.status === "active" && paused(row));
+  // Admin: a colour per car, an optional "only this car" filter, and a tapped car to focus on.
+  const colorOf = useMemo(() => new Map(rows.map((row, index) => [row.outing_vehicle, CAR_COLORS[index % CAR_COLORS.length]])), [rows]);
+  const shown = (carId) => !isAdmin || !filterCar || String(carId) === filterCar;
+  const faded = (carId) => isAdmin && focusCar !== null && focusCar !== carId;
+  const shownRows = rows.filter((row) => shown(row.outing_vehicle));
+  const shownPickups = pickups.filter((pickup) => shown(pickup.carId));
+  const liveRows = shownRows.filter((row) => asPosition(row.location) && row.status === "active" && !paused(row));
+  const pausedRows = shownRows.filter((row) => asPosition(row.location) && row.status === "active" && paused(row));
   // Admins also see where cars with location off were last seen (grey markers).
-  const lastSeenRows = isAdmin ? rows.filter((row) => asPosition(row.location) && row.status !== "active") : [];
-  const coordinates = [...liveRows, ...pausedRows, ...lastSeenRows].map((row) => asPosition(row.location)).concat(pickups.map((pickup) => pickup.position));
+  const lastSeenRows = isAdmin ? shownRows.filter((row) => asPosition(row.location) && row.status !== "active") : [];
+  // Admin: each car's route through its waiting pickups, and the stop numbers shown on the dots.
+  const routes = isAdmin ? shownRows.map((row) => {
+    const start = asPosition(row.location);
+    const stops = orderStops(start, shownPickups.filter((pickup) => pickup.carId === row.outing_vehicle && pickup.status === "waiting"));
+    return { carId: row.outing_vehicle, color: colorOf.get(row.outing_vehicle), stops, points: [start, ...stops.map((stop) => stop.position)].filter(Boolean) };
+  }) : [];
+  const stopNumber = new Map(routes.flatMap((route) => route.stops.map((stop, index) => [stop.pickupId, index + 1])));
+  const carNameOf = (carId) => rows.find((row) => row.outing_vehicle === carId)?.vehicle || "Car";
+  const inView = (carId) => focusCar === null || carId === focusCar;
+  const coordinates = [...liveRows, ...pausedRows, ...lastSeenRows].filter((row) => inView(row.outing_vehicle)).map((row) => asPosition(row.location))
+    .concat(shownPickups.filter((pickup) => inView(pickup.carId)).map((pickup) => pickup.position));
   // Employee view: rough arrival time from the live car to my pickup, until I am picked up.
   const myPickup = !isAdmin ? pickups.find((pickup) => pickup.self) : null;
   const showEta = Boolean(myPickup && myPickup.status === "waiting" && liveRows[0]);
@@ -297,6 +344,17 @@ export default function LiveMapPage() {
           <div className="map-refresh"><button onClick={() => load()} disabled={loading}>{loading ? "Updating…" : "↻ Refresh"}</button></div>
         </div>}
 
+        {isAdmin && rows.length > 0 && <div className="map-toolbar">
+          <label className="map-filter"><span>Show</span>
+            <select value={filterCar} onChange={(event) => { setFilterCar(event.target.value); setFocusCar(null); }}>
+              <option value="">All cars ({rows.length})</option>
+              {rows.map((row) => <option key={row.outing_vehicle} value={row.outing_vehicle}>{row.vehicle} · {row.driver}</option>)}
+            </select>
+          </label>
+          {focusCar !== null && <button type="button" className="map-unfocus" onClick={() => setFocusCar(null)}>Show all cars again</button>}
+          <span className="map-toolbar-hint">Tap a car in the list to focus on it.</span>
+        </div>}
+
         <div className={`map-content-grid${isAdmin ? "" : " map-only"}`}>
           <section className="map-frame" aria-label="Live car locations map">
             {loading && !rows.length ? <div className="map-loading"><span className="spinner spinner-dark" /> Loading map…</div> :
@@ -307,17 +365,23 @@ export default function LiveMapPage() {
                   maxZoom={19}
                 />
                 <BoundsUpdater coordinates={coordinates} />
-                {liveRows.map((row) => <Marker key={`vehicle-${row.outing_vehicle}`} position={asPosition(row.location)} icon={carIcon}>
+                {routes.filter((route) => route.points.length > 1).map((route) => <Polyline key={`route-${route.carId}`} positions={route.points}
+                  pathOptions={{ color: route.color, weight: 4, opacity: faded(route.carId) ? 0.12 : 0.75, dashArray: "8 8" }} />)}
+                {liveRows.map((row) => <Marker key={`vehicle-${row.outing_vehicle}`} position={asPosition(row.location)}
+                  icon={isAdmin ? colouredCarIcon("live", colorOf.get(row.outing_vehicle), null, faded(row.outing_vehicle)) : carIcon}>
                   <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status">{row.status === "active" ? "Location on" : "Location off · last seen"}</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
-                {pausedRows.map((row) => <Marker key={`paused-${row.outing_vehicle}`} position={asPosition(row.location)} icon={pausedIcon(row.location?.recorded_at)} zIndexOffset={-200}>
+                {pausedRows.map((row) => <Marker key={`paused-${row.outing_vehicle}`} position={asPosition(row.location)} icon={isAdmin ? colouredCarIcon("paused", colorOf.get(row.outing_vehicle), row.location?.recorded_at, faded(row.outing_vehicle)) : pausedIcon(row.location?.recorded_at)} zIndexOffset={-200}>
                   <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status popup-status-off">Signal lost · location is on but not updating</span><small>Last update {formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
-                {lastSeenRows.map((row) => <Marker key={`last-${row.outing_vehicle}`} position={asPosition(row.location)} icon={lastSeenIcon(row.location?.recorded_at)} zIndexOffset={-500}>
+                {lastSeenRows.map((row) => <Marker key={`last-${row.outing_vehicle}`} position={asPosition(row.location)} icon={colouredCarIcon("off", colorOf.get(row.outing_vehicle), row.location?.recorded_at, faded(row.outing_vehicle))} zIndexOffset={-500}>
                   <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status popup-status-off">Location off · last seen here</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
-                {pickups.map((pickup, index) => <Marker key={`pickup-${index}`} position={pickup.position} icon={pickup.self ? myPickupIcon : pickupIcon}>
-                  <Popup><div className="map-popup"><strong>{pickup.self ? "Your pickup" : `Pickup · ${pickup.name}`}</strong><span>{pickup.address}</span>{pickup.status && <small>{pickup.status.replaceAll("_", " ")}</small>}</div></Popup>
+                {shownPickups.map((pickup, index) => <Marker key={`pickup-${index}`} position={pickup.position}
+                  icon={pickup.self ? myPickupIcon : isAdmin ? colouredPickupIcon(colorOf.get(pickup.carId), stopNumber.get(pickup.pickupId), pickup.status !== "waiting", faded(pickup.carId)) : pickupIcon}>
+                  <Popup><div className="map-popup"><strong>{pickup.self ? "Your pickup" : `Pickup · ${pickup.name}`}</strong>
+                    {isAdmin && <span className="popup-car" style={{ "--car": colorOf.get(pickup.carId) }}>{carNameOf(pickup.carId)}{stopNumber.get(pickup.pickupId) ? ` · stop ${stopNumber.get(pickup.pickupId)}` : ""}</span>}
+                    <span>{pickup.address}</span>{pickup.status && <small>{pickup.status.replaceAll("_", " ")}</small>}</div></Popup>
                 </Marker>)}
               </MapContainer>}
             {showEta && <ArrivalEstimate variant="map" carPoint={asPosition(liveRows[0].location)} pickupPoint={myPickup.position} route={myRoute} />}
@@ -325,13 +389,18 @@ export default function LiveMapPage() {
               <span>Last update {clockTime(employeePaused.location?.recorded_at)}. Waiting for the driver… The car moves again as soon as their phone is back on.</span></div>}
             {!loading && !liveRows.length && !pausedRows.length && !lastSeenRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>
               <strong>{isAdmin ? "No car is sharing location" : "No live location yet"}</strong><span>{isAdmin ? "A car appears here when its driver turns live location on." : "The car marker appears when your driver starts sharing GPS."}</span></div>}
-            <div className="map-legend"><span className="legend-car">🚐</span> Car <span className="legend-pickup">●</span> Pickup</div>
+            <div className="map-legend"><span className="legend-car">🚐</span> Car <span className="legend-pickup">●</span> Pickup
+              {isAdmin && <><span className="legend-route" /> Route · numbers are the pickup order · colours match the car list</>}</div>
           </section>
 
           {isAdmin && <aside className="map-vehicle-list">
             <div className="map-list-head"><div><span className="eyebrow">ON THIS OUTING</span><h2>Cars</h2></div><span className="vehicle-count">{rows.length}</span></div>
-            {rows.length ? rows.map((row) => <div className="map-vehicle-row" key={row.outing_vehicle}>
-              <span className={`vehicle-list-icon ${row.status === "active" && !paused(row) ? "vehicle-icon-active" : ""}`}>🚐</span>
+            {shownRows.length ? shownRows.map((row) => <div key={row.outing_vehicle} role="button" tabIndex={0}
+              className={`map-vehicle-row map-vehicle-pick${focusCar === row.outing_vehicle ? " is-focused" : ""}${faded(row.outing_vehicle) ? " is-faded" : ""}`}
+              style={{ "--car": colorOf.get(row.outing_vehicle) }} title={focusCar === row.outing_vehicle ? "Tap again to show all cars" : "Show this car on the map"}
+              onClick={() => setFocusCar((current) => (current === row.outing_vehicle ? null : row.outing_vehicle))}
+              onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setFocusCar((current) => (current === row.outing_vehicle ? null : row.outing_vehicle)); } }}>
+              <span className={`vehicle-list-icon vehicle-list-colour ${row.status === "active" && !paused(row) ? "vehicle-icon-active" : ""}`}>🚐</span>
               <div className="vehicle-row-info"><strong>{row.vehicle}</strong><span>{row.driver}</span><small>{row.outing_name}</small>
                 <small>{row.status === "active" ? (!row.location ? "Location on · waiting for GPS" : paused(row) ? `Signal lost · last update ${formatTimestamp(row.location.recorded_at)}` : `Live · updated ${formatTimestamp(row.location.recorded_at)}`) : row.location ? `Location off · last seen ${formatTimestamp(row.location.recorded_at)}` : "Location off"}</small></div>
               <span className={`vehicle-dot vehicle-dot-${row.status === "active" ? (paused(row) ? "paused" : "active") : "not_started"}`} title={row.status === "active" ? (paused(row) ? "Signal lost" : "Location on") : "Location off"} />

@@ -109,3 +109,28 @@
 .map-paused-banner strong{font-size:13.5px}
 .map-paused-banner span{font-size:11.5px;font-weight:500;line-height:1.4}
 .map-frame{position:relative}
+
+/* admin map: a colour per car, numbered pickup dots, route lines, filter and focus */
+.map-car-coloured span{background:var(--car);border:3px solid #fff;box-shadow:0 0 0 2px var(--car),0 2px 9px rgba(20,55,53,.35)}
+.map-car-coloured.map-car-off span{background:#aab3bd;filter:none;opacity:1;border-color:#fff;box-shadow:0 0 0 3px var(--car),0 1px 5px rgba(29,41,57,.25)}
+.map-pickup-coloured span{width:24px;height:24px;border:2px solid #fff;background:var(--car);color:#fff;font-size:11.5px;font-weight:800;line-height:1}
+.map-pickup-coloured.is-done span{background:#fff;color:var(--car);box-shadow:0 0 0 2px var(--car)}
+.map-faded{opacity:.25;filter:grayscale(.6)}
+.legend-route{display:inline-block;width:20px;margin-left:6px;border-top:3px dashed #7b8798}
+.popup-car{display:inline-flex;align-items:center;gap:6px;color:#334254;font-weight:700}
+.popup-car:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--car)}
+.map-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:0 0 12px}
+.map-filter{display:flex;align-items:center;gap:8px;color:#5f6c7b;font-size:12px;font-weight:700}
+.map-filter select{min-height:38px;min-width:220px;padding:0 10px;border:1px solid #dce2e8;border-radius:9px;background:#fff;color:#334254;font:600 13px "DM Sans",sans-serif}
+.map-unfocus{min-height:36px;padding:0 13px;border:1px solid #cfe1dc;border-radius:9px;background:#eef8f5;color:#0c6f66;font-size:12.5px;font-weight:700}
+.map-toolbar-hint{color:#8a96a3;font-size:12px}
+.map-vehicle-pick{cursor:pointer;transition:background .15s,opacity .15s}
+.map-vehicle-pick:hover{background:#f7faf9}
+.map-vehicle-pick.is-focused{background:#f1f8f6;box-shadow:inset 4px 0 0 var(--car)}
+.map-vehicle-pick.is-faded{opacity:.5}
+.vehicle-list-colour{background:color-mix(in srgb,var(--car) 16%,#fff)!important;box-shadow:inset 0 0 0 2px var(--car)}
+@media (max-width:600px){
+  .map-filter{width:100%}
+  .map-filter select{flex:1;min-width:0}
+  .map-toolbar-hint{width:100%}
+}
