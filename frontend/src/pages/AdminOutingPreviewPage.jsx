@@ -390,9 +390,6 @@ export default function AdminOutingPreviewPage() {
               <em>{passenger ? `Moving in from ${carName(passenger.outing_vehicle)}` : "New passenger"}</em></div>
           </li>;
         })}
-        {/* Seats nobody sits in yet, so every card shows the whole car. */}
-        {!editing && Array.from({ length: Math.max(0, capacity - rows.length - incoming.length) }, (_, index) =>
-          <li key={`free-${index}`} className="seat-free"><span className="seat-free-dot" aria-hidden="true" /><span>Free seat</span></li>)}
       </ul>
 
       {!closed && (editing ? renderEditorFoot() : <footer className="preview-card-foot">
