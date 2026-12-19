@@ -284,7 +284,7 @@ class PassengerAssignmentSerializer(serializers.ModelSerializer):
         if self.instance and target and target.pk != self.instance.outing_vehicle_id:
             if target.outing_id != self.instance.outing_vehicle.outing_id:
                 raise serializers.ValidationError({"outing_vehicle": "Passengers can only be moved to a car in the same outing."})
-            if target.passengers.count() >= target.vehicle.seat_capacity:
+            if target.passengers.count() >= target.vehicle.passenger_seats:
                 raise serializers.ValidationError({"outing_vehicle": f"{target.vehicle} has no free seats."})
         return attrs
     @transaction.atomic
@@ -305,7 +305,7 @@ class PassengerAssignmentSerializer(serializers.ModelSerializer):
             outing_vehicle__outing=outing_vehicle.outing, employee=employee
         ).exists():
             raise serializers.ValidationError({"employee": "This employee is already assigned to this outing."})
-        if outing_vehicle.passengers.count() >= outing_vehicle.vehicle.seat_capacity:
+        if outing_vehicle.passengers.count() >= outing_vehicle.vehicle.passenger_seats:
             raise serializers.ValidationError({"outing_vehicle": "This vehicle has reached its passenger capacity."})
         validated_data["outing_vehicle"] = outing_vehicle
         return super().create(validated_data)

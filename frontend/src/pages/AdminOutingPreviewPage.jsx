@@ -64,7 +64,8 @@ export default function AdminOutingPreviewPage() {
   const passengersOf = (assignmentId) => outingPassengers.filter((row) => row.outing_vehicle === assignmentId)
     .sort((a, b) => (a.pickup_time ? new Date(a.pickup_time) : Infinity) - (b.pickup_time ? new Date(b.pickup_time) : Infinity) || a.id - b.id);
   const carName = (assignmentId) => carById.get(outingCars.find((row) => row.id === assignmentId)?.vehicle)?.name || "another car";
-  const capacityOf = (assignment) => carById.get(assignment.vehicle)?.seat_capacity || DEFAULT_SEATS;
+  // Passenger seats: a car's seats include the driver's.
+  const capacityOf = (assignment) => Math.max((carById.get(assignment.vehicle)?.seat_capacity || DEFAULT_SEATS) - 1, 0);
   const driverEmployeeOf = (assignment) => {
     const driver = driverById.get(assignment.driver);
     return driver?.email ? employeeByEmail.get(driver.email.toLowerCase()) : undefined;
@@ -79,7 +80,7 @@ export default function AdminOutingPreviewPage() {
 
   // ----- editor helpers -----
   const editorSelected = new Set(editor?.selected || []);
-  const editorCapacity = editor ? (carById.get(Number(editor.carId))?.seat_capacity || DEFAULT_SEATS) : DEFAULT_SEATS;
+  const editorCapacity = Math.max((editor ? (carById.get(Number(editor.carId))?.seat_capacity || DEFAULT_SEATS) : DEFAULT_SEATS) - 1, 0);
   const editorMoves = editor?.moves || {};
   // Where a selected employee ends up: this car, or another car picked in "Move to".
   const targetOf = (id) => editorMoves[id] ?? editor?.assignmentId;
@@ -263,7 +264,7 @@ export default function AdminOutingPreviewPage() {
   function renderPassengerPicker() {
     const count = staying.length;
     return <div className="car-picker">
-      <div className="field"><span>Passengers <em className="picker-count">{count} / {editorCapacity} seats</em></span>
+      <div className="field"><span>Passengers <em className="picker-count">{count + 1} / {editorCapacity + 1} seats</em></span>
         <MultiSearchSelect value={editor.selected} onChange={setSelected} options={passengerOptions()}
           placeholder={editor.assignmentId ? "Select employees for this car" : "Select unassigned employees"} summary={count ? `${count} employee${count === 1 ? "" : "s"} selected` : ""}
           searchPlaceholder="Search by name or ID…" emptyText={editor.assignmentId ? "No employees available" : "Everyone is already in a car"} />
@@ -336,8 +337,8 @@ export default function AdminOutingPreviewPage() {
         <div className="car-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M5 16V11.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.6" r="1" fill="currentColor" /><circle cx="16" cy="13.6" r="1" fill="currentColor" /></svg>
         </div>
-        <div className="preview-card-title"><h3>{car?.name || "Car"}</h3><small>{capacity} seats</small></div>
-        <span className={`seat-pill${count > capacity ? " seat-pill-full" : count === capacity ? " seat-pill-done" : ""}`}>{count} / {capacity}</span>
+        <div className="preview-card-title"><h3>{car?.name || "Car"}</h3><small>{capacity + 1} seats · driver + {capacity}</small></div>
+        <span className={`seat-pill${count > capacity ? " seat-pill-full" : count === capacity ? " seat-pill-done" : ""}`}>{count + 1} / {capacity + 1}</span>
       </header>
 
       <div className="driver-row">
@@ -371,7 +372,7 @@ export default function AdminOutingPreviewPage() {
                 options={[{ value: assignment.id, label: `Keep in ${car?.name || "this car"}`, disabled: !movingOut ? false : staying.length >= capacity },
                   ...otherCars.map((row) => ({
                     value: row.id, label: `Move to ${carById.get(row.vehicle)?.name || "car"}`,
-                    hint: `${projectedCount(row)} / ${capacityOf(row)} seats`,
+                    hint: `${projectedCount(row) + 1} / ${capacityOf(row) + 1} seats`,
                     disabled: projectedCount(row) >= capacityOf(row) && target !== row.id,
                   }))]} searchPlaceholder="Search cars…" />}
               <button type="button" className="icon-button" title="Remove from this car"

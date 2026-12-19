@@ -58,6 +58,11 @@ class Vehicle(models.Model):
     def __str__(self):
         return self.name or self.registration_number
 
+    @property
+    def passenger_seats(self):
+        """Seats left for passengers: seat_capacity counts the driver's seat too."""
+        return max(self.seat_capacity - 1, 0)
+
 
 class Outing(models.Model):
     class Status(models.TextChoices):
@@ -98,8 +103,8 @@ class OutingVehicle(models.Model):
 
     def clean(self):
         super().clean()
-        if self.pk and self.passengers.count() > self.vehicle.seat_capacity:
-            raise ValidationError("This vehicle already has more passengers than its seat capacity.")
+        if self.pk and self.passengers.count() > self.vehicle.passenger_seats:
+            raise ValidationError("This vehicle already has more passengers than its free seats (the driver takes one seat).")
 
 
 class PassengerAssignment(models.Model):
@@ -140,7 +145,7 @@ class PassengerAssignment(models.Model):
         if duplicate.exists():
             raise ValidationError({"employee": "This employee is already assigned to a vehicle for this outing."})
         others = self.outing_vehicle.passengers.exclude(pk=self.pk).count()
-        if others >= self.outing_vehicle.vehicle.seat_capacity:
+        if others >= self.outing_vehicle.vehicle.passenger_seats:
             raise ValidationError({"outing_vehicle": "This vehicle has reached its passenger capacity."})
 
 

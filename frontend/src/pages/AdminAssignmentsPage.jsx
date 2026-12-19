@@ -105,7 +105,8 @@ export default function AdminAssignmentsPage() {
   const busyDriverIds = new Set(otherAssignments.map((row) => String(driverEmployeeOf(row)?.id ?? "")));
   const busyPassengerIds = new Set(otherAssignments.flatMap((row) => (passengersByAssignment.get(row.id) || []).map((p) => String(p.employee))));
   const editorCar = editor && carById.get(Number(editor.carId));
-  const capacity = editorCar?.seat_capacity || 5;
+  const seatTotal = editorCar?.seat_capacity || 5;
+  const capacity = Math.max(seatTotal - 1, 0); // passengers: the driver takes one seat
 
   const outingOptions = outings.map((outing) => ({
     value: outing.id, label: outing.name,
@@ -204,7 +205,7 @@ export default function AdminAssignmentsPage() {
       if (!row.employee) problems.push(`choose an employee for passenger ${index + 1}`);
     });
     if (problems.length) return `Almost there: ${problems.join("; ")}.`;
-    if (editor.rows.length > capacity) return `This car only has ${capacity} seats.`;
+    if (editor.rows.length > capacity) return `This car has ${seatTotal} seats: the driver and ${capacity} passenger${capacity === 1 ? "" : "s"}.`;
     return "";
   }
 
@@ -338,7 +339,7 @@ export default function AdminAssignmentsPage() {
       <div className="passenger-block">
         <div className="passenger-block-head">
           <div className="car-editor-section"><span className="car-editor-step">2</span><strong>Passengers and pickup points</strong></div>
-          <span className={`seat-pill${seatsUsed >= capacity ? " seat-pill-full" : ""}`}>{seatsUsed} / {capacity} seats</span>
+          <span className={`seat-pill${seatsUsed >= capacity ? " seat-pill-full" : ""}`}>{seatsUsed + 1} / {seatTotal} seats</span>
         </div>
         {!editor.rows.length && <p className="passenger-empty">No passengers yet. You can save the car and driver alone, or add passengers.</p>}
         {editor.rows.map((row, index) => {
@@ -470,7 +471,7 @@ export default function AdminAssignmentsPage() {
             const groupCells = <>
               <td rowSpan={span} className="at-outing"><strong>{outing?.name || "—"}</strong>{outing?.date && <small>{outing.date}</small>}</td>
               <td rowSpan={span} className="at-car"><strong>{car?.name || "—"}</strong>
-                <small>{[car?.registration_number?.startsWith("CAR-") ? "" : car?.registration_number, `${list.length}/${car?.seat_capacity || "?"} seats`].filter(Boolean).join(" · ")}</small></td>
+                <small>{[car?.registration_number?.startsWith("CAR-") ? "" : car?.registration_number, `${list.length + 1}/${car?.seat_capacity || "?"} seats`].filter(Boolean).join(" · ")}</small></td>
             </>;
             const actionCell = <td rowSpan={span} className="at-actions">{closed ? <span className="at-locked">Locked</span> : <div>
               <button type="button" onClick={() => startEdit(assignment)}>Edit</button>
@@ -520,7 +521,7 @@ export default function AdminAssignmentsPage() {
                 const list = passengersByAssignment.get(assignment.id) || [];
                 const car = carById.get(assignment.vehicle);
                 const driverId = driverEmployeeOf(assignment)?.employee_id;
-                const seats = car?.seat_capacity ? `${list.length}/${car.seat_capacity} seats` : `${list.length} passenger${list.length === 1 ? "" : "s"}`;
+                const seats = car?.seat_capacity ? `${list.length + 1}/${car.seat_capacity} seats` : `${list.length} passenger${list.length === 1 ? "" : "s"}`;
                 return <article className="ab-card" key={assignment.id}>
                   <header className="ab-card-head">
                     <span className="ab-car-icon" aria-hidden="true">🚗</span>
