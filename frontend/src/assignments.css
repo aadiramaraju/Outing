@@ -237,3 +237,22 @@
   .car-editor-actions{margin:0 -12px -12px;padding:10px 12px}
 }
 .admin-panel.assign-panel{overflow:visible} /* lets the Save bar stick to the bottom of the screen */
+
+/* phones: each passenger is one summary line; "Edit" opens its boxes, "Done" closes them */
+.pr-summary,.pr-done{display:none}
+@media (max-width:700px){
+  .passenger-row.pr:not(.pr-open){padding:11px 12px}
+  .pr:not(.pr-open) .pr-head,.pr:not(.pr-open) .pr-body{display:none}
+  .pr:not(.pr-open) .pr-summary{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:10px}
+  .pr-summary .pr-index{margin:0}
+  .pr-summary-text{display:grid;gap:3px;min-width:0}
+  .pr-summary-text strong{overflow:hidden;color:#2f3e4e;font-size:14px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+  .pr-summary-text strong small{margin-left:6px;color:#98a3ae;font-size:11px;font-weight:500}
+  .pr-summary-pickup{display:block;min-width:0;overflow:hidden;color:#5a6878;font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
+  .pr-summary-pickup .pr-pinned{margin-left:6px}
+  .pr-summary-missing{color:#b25e09;font-weight:600}
+  .pr-summary-time{color:#7f8b98;font-size:12px}
+  .pr-toggle{min-height:36px;padding:0 14px;border:1px solid #d4e6e2;border-radius:9px;background:#fff;color:#0c8278;font-size:13px;font-weight:700}
+  .pr-open{border-color:#9fd3c2;box-shadow:0 0 0 3px rgba(16,127,117,.07)}
+  .pr-open .pr-done{display:block;min-height:40px;border:0;border-radius:9px;background:#e3f2ee;color:#0c6f66;font-size:13.5px;font-weight:700}
+}

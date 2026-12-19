@@ -38,6 +38,12 @@ export default function AdminAssignmentsPage() {
   // editor: null, or { assignmentId, carId, driverId (employee id), rows, removed }
   const [editor, setEditor] = useState(null);
   const [pickerRow, setPickerRow] = useState(null); // index of the passenger row whose pickup is being pinned
+  const [openRows, setOpenRows] = useState(() => new Set()); // phones: passenger rows opened with "Edit" (by row key)
+  const toggleRow = (key) => setOpenRows((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
   const [tableOuting, setTableOuting] = useState("");
   const panelRef = useRef(null);
 
@@ -163,6 +169,7 @@ export default function AdminAssignmentsPage() {
     }));
     setPanelOpen(true);
     setOutingId(String(assignment.outing));
+    setOpenRows(new Set());
     setEditor({ assignmentId: assignment.id, carId: String(assignment.vehicle), driverId: String(driverEmployeeOf(assignment)?.id ?? ""), rows, removed: [] });
     setError("");
     setNotice("");
@@ -331,7 +338,21 @@ export default function AdminAssignmentsPage() {
         {!editor.rows.length && <p className="passenger-empty">No passengers yet. You can save the car and driver alone, or add passengers.</p>}
         {editor.rows.map((row, index) => {
           const pinned = row.pickup_latitude != null;
-          return <div className="passenger-row pr" key={row.key}>
+          // On phones a saved passenger shows as one summary line; new or incomplete ones start open.
+          const open = openRows.has(row.key) || !row.id || !row.employee;
+          const person = employees.find((item) => String(item.id) === row.employee);
+          return <div className={`passenger-row pr${open ? " pr-open" : ""}`} key={row.key}>
+            <div className="pr-summary">
+              <span className="pr-index">{index + 1}</span>
+              <div className="pr-summary-text">
+                <strong>{fullName(person)}{person?.employee_id && <small>{person.employee_id}</small>}</strong>
+                {row.pickup_address || pinned
+                  ? <span className="pr-summary-pickup">📍 {row.pickup_address || "Pinned on map"}{pinned && <em className="pr-pinned">On map</em>}</span>
+                  : <span className="pr-summary-pickup pr-summary-missing">No pickup point yet</span>}
+                {row.pickup_time && <span className="pr-summary-time">🕒 {formatTime(row.pickup_time)}</span>}
+              </div>
+              <button type="button" className="pr-toggle" onClick={() => toggleRow(row.key)}>Edit</button>
+            </div>
             <div className="pr-head">
               <span className="pr-index">{index + 1}</span>
               <div className="field pr-employee"><span>Employee <b>*</b></span>
@@ -355,6 +376,7 @@ export default function AdminAssignmentsPage() {
                 <input type="datetime-local" value={row.pickup_time} onChange={(event) => updateRow(index, "pickup_time", event.target.value)} />
               </label>
             </div>
+            {row.employee && <button type="button" className="pr-done" onClick={() => toggleRow(row.key)}>Done</button>}
           </div>;
         })}
         {pickerRow !== null && editor.rows[pickerRow] && <PickupMapPicker
