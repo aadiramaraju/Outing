@@ -98,6 +98,10 @@ export default function AdminAssignmentsPage() {
 
   const selectedOuting = outingById.get(Number(outingId));
   const outingAssignments = carAssignments.filter((row) => String(row.outing) === outingId);
+  // Only cars ticked for this outing (plus any already assigned, for older outings) are shown/offered here.
+  const selectedCarIds = new Set([...(selectedOuting?.vehicles || []), ...outingAssignments.map((row) => row.vehicle)]);
+  const selectedCars = cars.filter((car) => selectedCarIds.has(car.id));
+  const unassignedSelectedCars = selectedCars.filter((car) => car.is_active && !outingAssignments.some((row) => row.vehicle === car.id));
   const outingClosed = selectedOuting && CLOSED_STATUSES.includes(selectedOuting.status);
 
   // ---------- option lists for the editor ----------
@@ -112,7 +116,7 @@ export default function AdminAssignmentsPage() {
     value: outing.id, label: outing.name,
     hint: `${outing.date} · ${outing.status}`, disabled: CLOSED_STATUSES.includes(outing.status),
   }));
-  const carOptions = cars
+  const carOptions = selectedCars
     .filter((car) => (car.is_active && !otherAssignments.some((row) => row.vehicle === car.id)) || String(car.id) === editor?.carId)
     .map((car) => ({ value: car.id, label: car.name || car.registration_number, hint: `${car.seat_capacity} seats` }));
   const employeeHint = (employee) => [employee.employee_id, employee.department].filter(Boolean).join(" · ");
@@ -162,12 +166,14 @@ export default function AdminAssignmentsPage() {
   function chooseOuting(value) {
     setOutingId(value);
     const outing = outingById.get(Number(value));
-    const hasAssignments = carAssignments.some((row) => String(row.outing) === value);
-    setEditor(hasAssignments ? null : { assignmentId: null, carId: "", driverId: "", rows: [newRow()], removed: [] });
+    const assigned = carAssignments.filter((row) => String(row.outing) === value);
+    const selected = new Set([...(outing?.vehicles || []), ...assigned.map((row) => row.vehicle)]);
+    const waiting = cars.filter((car) => car.is_active && selected.has(car.id) && !assigned.some((row) => row.vehicle === car.id));
+    setEditor(waiting.length ? { assignmentId: null, carId: String(waiting[0].id), driverId: "", rows: [newRow()], removed: [] } : null);
   }
 
-  function startNewCar() {
-    setEditor({ assignmentId: null, carId: "", driverId: "", rows: [newRow()], removed: [] });
+  function startNewCar(carId = "") {
+    setEditor({ assignmentId: null, carId: String(carId || unassignedSelectedCars[0]?.id || ""), driverId: "", rows: [newRow()], removed: [] });
     setError("");
   }
 
@@ -332,7 +338,7 @@ export default function AdminAssignmentsPage() {
       <div className="car-editor-grid">
         <div className="field"><span>Car <b>*</b></span>
           <SearchSelect value={editor.carId} onChange={(value) => updateEditor({ carId: value })} options={carOptions} invalid={missing(editor.carId)}
-            placeholder="Choose a car" searchPlaceholder="Search cars…" emptyText="No free cars for this outing" />
+            placeholder="Choose a car" searchPlaceholder="Search cars…" emptyText="No selected cars left for this outing" />
         </div>
         <div className="field"><span>Captain of this car <b>*</b></span>
           <SearchSelect value={editor.driverId} onChange={(value) => updateEditor({ driverId: value })} options={driverOptions} invalid={missing(editor.driverId)}
@@ -450,10 +456,22 @@ export default function AdminAssignmentsPage() {
               </div>
               <p className="coming-note">{comingIds.size ? <>Only the <b>{comingIds.size} people coming</b> to this outing are offered.</> : "Everyone is offered: no one has been ticked as coming yet."}{" "}
                 <a href="/admin/outings">Change who is coming</a></p>
+              <p className="coming-note">{selectedCars.length
+                ? <>Only the <b>{selectedCars.length} car{selectedCars.length === 1 ? "" : "s"} selected</b> for this outing {selectedCars.length === 1 ? "is" : "are"} shown here.</>
+                : "No cars were selected for this outing, so no cars are shown here."}{" "}
+                <a href="/admin/outings">Change selected cars</a></p>
+              {selectedCars.length > 0 && <ul className="car-names">{selectedCars.map((car) => {
+                const assignment = outingAssignments.find((row) => row.vehicle === car.id);
+                return <li key={car.id}><button type="button" disabled={outingClosed}
+                  onClick={() => assignment ? startEdit(assignment) : startNewCar(car.id)}>
+                  <b>🚐 {car.name || car.registration_number}</b>
+                  <small>{assignment ? `Captain: ${driverNameOf(assignment)}` : "Selected · no captain yet"}</small>
+                  <i>{assignment ? `${(passengersByAssignment.get(assignment.id) || []).length + 1}/${car.seat_capacity || "?"}` : "Assign"}</i>
+                </button></li>;
+              })}</ul>}
               {outingClosed && <p className="passenger-empty">This outing is {selectedOuting.status}; assignments can no longer be changed.</p>}
-              {!outingClosed && (editor ? renderEditor() : <button type="button" className="add-car-button" onClick={startNewCar}
-                disabled={!cars.some((car) => car.is_active && !outingAssignments.some((row) => row.vehicle === car.id))}>
-                + {outingAssignments.length ? "Assign another car" : "Assign a car"}
+              {!outingClosed && (editor ? renderEditor() : unassignedSelectedCars.length > 0 && <button type="button" className="add-car-button" onClick={() => startNewCar()}>
+                + Assign a selected car
               </button>)}
             </div>
           </div>}

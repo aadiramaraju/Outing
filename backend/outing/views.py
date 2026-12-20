@@ -194,7 +194,7 @@ class VehicleViewSet(AdminModelViewSet):
 
 
 class OutingViewSet(AdminModelViewSet):
-    queryset = Outing.objects.filter(is_deleted=False).prefetch_related("attendees").order_by("-date", "name")
+    queryset = Outing.objects.filter(is_deleted=False).prefetch_related("attendees", "vehicles").order_by("-date", "name")
     serializer_class = OutingSerializer
 
     def destroy(self, request, *args, **kwargs):

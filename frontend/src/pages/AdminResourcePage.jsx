@@ -175,16 +175,17 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
   const changed = (id) => !sameSeat(currentSeat(seating, id), seatOf(id));
   const changes = goingPeople.filter((employee) => changed(employee.id)).length;
   const needDriver = seating.vehicles.filter((vehicle) => (riders.get(vehicle.id) || 0) > 0 && !driverOf.has(vehicle.id));
-  // Cars ticked as going. A car with anyone in it always counts as going.
-  const [pickedCars, setPickedCars] = useState(() => new Set());
+  // Cars ticked as going are saved on the outing (values.vehicles), even if nobody is in them yet,
+  // so Assignments and Outing Preview show only these cars. A car with anyone in it always counts as going.
+  const pickedCars = new Set((values.vehicles || []).map(Number));
   const [openCar, setOpenCar] = useState(null); // the car whose captain and passengers are being picked
   const carGoing = (vehicleId) => pickedCars.has(vehicleId) || peopleIn(vehicleId) > 0;
   const goingCars = seating.vehicles.filter((vehicle) => carGoing(vehicle.id));
   const toggleCar = (vehicleId) => {
     if (carGoing(vehicleId)) {
       setPlan((before) => { const map = new Map(before); map.forEach((seat, id) => { if (seat?.vehicleId === vehicleId) map.set(id, null); }); return map; });
-      setPickedCars((before) => { const next = new Set(before); next.delete(vehicleId); return next; });
-    } else setPickedCars((before) => new Set(before).add(vehicleId));
+      setValues((current) => ({ ...current, vehicles: (current.vehicles || []).map(Number).filter((id) => id !== vehicleId) }));
+    } else setValues((current) => ({ ...current, vehicles: [...new Set([...(current.vehicles || []).map(Number), vehicleId])] }));
   };
   const unseated = goingPeople.filter((employee) => !seatOf(employee.id)).length;
   const choose = (id, value) => setPlan((before) => {
@@ -425,13 +426,13 @@ export default function AdminResourcePage() {
 
   function beginCreate() {
     setEditing(null);
-    setValues(Object.fromEntries(config.fields.map((field) => [field.name, field.defaultValue ?? (field.type === "checkbox" ? false : "")])));
+    setValues({ ...Object.fromEntries(config.fields.map((field) => [field.name, field.defaultValue ?? (field.type === "checkbox" ? false : "")])), vehicles: [] });
     setFormOpen(true); setError(""); setNotice("");
   }
 
   function beginEdit(item) {
     setEditing(item);
-    setValues(Object.fromEntries(config.fields.map((field) => [field.name, toInputValue(field, item[field.name])])));
+    setValues({ ...Object.fromEntries(config.fields.map((field) => [field.name, toInputValue(field, item[field.name])])), vehicles: item.vehicles || [] });
     setFormOpen(true); setError(""); setNotice("");
   }
 
@@ -449,6 +450,10 @@ export default function AdminResourcePage() {
         else if (field.type === "coord") payload[field.name] = value === "" || value == null ? null : Number(Number(value).toFixed(6));
         else payload[field.name] = value;
       });
+      // Cars ticked as going, plus any car someone is seated in, are saved on the outing.
+      if (needsEmployees) payload.vehicles = [...new Set([...(values.vehicles || []).map(Number),
+        ...[...plan].filter(([, seat]) => seat).map(([, seat]) => seat.vehicleId),
+        ...(seating.otherDrivers ? [...seating.otherDrivers.keys()] : [])])];
       // Map point is optional: if it is half filled or not real numbers, save the outing without one.
       config.fields.filter((field) => field.type === "place").forEach((field) => {
         const lat = payload[field.latName];
