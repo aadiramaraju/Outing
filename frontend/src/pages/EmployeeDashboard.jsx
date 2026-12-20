@@ -80,6 +80,11 @@ export default function EmployeeDashboard() {
   }, []);
 
   useEffect(() => { loadTrips(); }, [loadTrips]);
+  // Fallback for missed live messages (e.g. the admin made this person captain): check every 20 s.
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") loadTrips(true); }, 20000);
+    return () => window.clearInterval(timer);
+  }, [loadTrips]);
   const outingKey = useMemo(() => [...new Set(trips.map((trip) => trip.outing.id))].sort((a, b) => a - b).join(","), [trips]);
 
   useEffect(() => {

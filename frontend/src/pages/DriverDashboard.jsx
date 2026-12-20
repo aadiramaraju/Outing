@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { apiRequest, getStoredSession, pauseTripOnPageClose } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { directionsUrl, timeRange } from "../lib/tracking.js";
@@ -73,6 +73,11 @@ export default function DriverDashboard() {
   }, []);
 
   useEffect(() => { loadTrips(); }, [loadTrips]);
+  // Fallback for missed live messages: check again every 20 s while the page is visible.
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") loadTrips(true); }, 20000);
+    return () => window.clearInterval(timer);
+  }, [loadTrips]);
 
   // Live: reload quietly when a pickup changes, e.g. an employee taps "I'm at the pickup point".
   const outingKey = useMemo(() => [...new Set(trips.map((trip) => trip.outing.id))].sort((a, b) => a - b).join(","), [trips]);
@@ -333,6 +338,8 @@ export default function DriverDashboard() {
 
   return (
     <main className="app-shell">
+      {/* No longer captain (admin moved the captain) but still riding: go to the rider screen by itself. */}
+      {!loading && !trips.length && hasRides && <Navigate to="/employee" replace />}
       <header className="app-topbar">
         <Link className="brand" to="/"><span className="brand-mark">O</span><span>outingmate</span></Link>
         <div className="topbar-user">
