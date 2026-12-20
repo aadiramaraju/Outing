@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { apiRequest } from "../api/client.js";
 import PickupMapPicker, { addressAt } from "../components/PickupMapPicker.jsx";
+import MultiSearchSelect from "../components/MultiSearchSelect.jsx";
 import SearchSelect from "../components/SearchSelect.jsx";
 
 const configs = {
@@ -174,8 +175,16 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
   const changed = (id) => !sameSeat(currentSeat(seating, id), seatOf(id));
   const changes = goingPeople.filter((employee) => changed(employee.id)).length;
   const needDriver = seating.vehicles.filter((vehicle) => (riders.get(vehicle.id) || 0) > 0 && !driverOf.has(vehicle.id));
-  const [openCar, setOpenCar] = useState(null);
-  const car = seating.vehicles.find((vehicle) => vehicle.id === openCar) || null;
+  // Cars ticked as going. A car with anyone in it always counts as going.
+  const [pickedCars, setPickedCars] = useState(() => new Set());
+  const carGoing = (vehicleId) => pickedCars.has(vehicleId) || peopleIn(vehicleId) > 0;
+  const goingCars = seating.vehicles.filter((vehicle) => carGoing(vehicle.id));
+  const toggleCar = (vehicleId) => {
+    if (carGoing(vehicleId)) {
+      setPlan((before) => { const map = new Map(before); map.forEach((seat, id) => { if (seat?.vehicleId === vehicleId) map.set(id, null); }); return map; });
+      setPickedCars((before) => { const next = new Set(before); next.delete(vehicleId); return next; });
+    } else setPickedCars((before) => new Set(before).add(vehicleId));
+  };
   const unseated = goingPeople.filter((employee) => !seatOf(employee.id)).length;
   const choose = (id, value) => setPlan((before) => {
     const next = new Map(before);
@@ -208,58 +217,67 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
     </ul>
 
     <div className="seat-plan">
-      <div className="seat-plan-head"><strong>Put people in cars</strong><span className="place-note">Tap a car, choose its captain and tick who rides in it.</span>
+      <div className="seat-plan-head"><strong>Put people in cars</strong>
 </div>
       {!editing ? <p className="place-note">Create the outing first. Then you can put people in cars here.</p>
         : !seating.vehicles.length ? <p className="place-note">No cars yet. <a href="/admin/vehicles">Add cars</a> first.</p>
         : !goingPeople.length ? <p className="place-note">Tick who is coming above, and they will appear here.</p>
         : <>
-          {/* 1. Tap a car. */}
-          <ul className="car-tiles">{seating.vehicles.map((vehicle) => {
-            const captainId = driverOf.get(vehicle.id);
-            const captain = captainId ? employees.find((employee) => employee.id === captainId) : null;
-            const count = peopleIn(vehicle.id);
-            return <li key={vehicle.id}><button type="button" className={`car-tile${openCar === vehicle.id ? " is-open" : ""}${count >= vehicle.seats ? " is-full" : ""}${count > 0 && !driverOf.has(vehicle.id) ? " is-warn" : ""}`}
-              onClick={() => setOpenCar((current) => current === vehicle.id ? null : vehicle.id)}>
-              <b>🚐 {vehicle.name}</b>
-              <small>{captain ? `Captain: ${personName(captain)}` : driverOf.has(vehicle.id) ? "Captain set" : "No captain yet"}</small>
-              <i>{count}/{vehicle.seats}</i></button></li>;
+          {/* 1. Tick the cars that are going. */}
+          <p className="seat-step">1. Which cars are going? <em>{goingCars.length} of {seating.vehicles.length}</em></p>
+          <ul className="attendees-list car-pick">{seating.vehicles.map((vehicle) => {
+            const going = carGoing(vehicle.id);
+            return <li key={vehicle.id}><label className={going ? "is-coming" : ""}
+              title={going && peopleIn(vehicle.id) ? "Unticking takes everyone out of this car" : undefined}>
+              <input type="checkbox" checked={going} onChange={() => toggleCar(vehicle.id)} />
+              <b>🚐 {vehicle.name}</b><small>{[vehicle.plate_number, `${vehicle.seats} seats`].filter(Boolean).join(" · ")}</small>
+              {going && <i className={`seat-tag${peopleIn(vehicle.id) >= vehicle.seats ? " is-full" : ""}`}>{peopleIn(vehicle.id)}/{vehicle.seats}</i>}
+            </label></li>;
           })}</ul>
-          {unseated > 0 && <p className="place-note">{unseated} coming {unseated === 1 ? "person is" : "people are"} not in a car yet.</p>}
 
-          {/* 2. Choose its captain and tick who rides in it. */}
-          {car && <div className="car-panel">
-            <div className="car-panel-head"><strong>{car.name}</strong><em>{peopleIn(car.id)}/{car.seats} seats</em>
-              <label className="car-captain">Captain
-                <SearchSelect className="seat-select" value={driverOf.get(car.id) ? String(driverOf.get(car.id)) : ""} ariaLabel={`Captain of ${car.name}`}
-                  onChange={(next) => setPlan((before) => {
-                    const map = new Map(before);
-                    const old = driverOf.get(car.id);
-                    if (old) map.set(old, null);
-                    if (next) map.set(Number(next), { role: "driver", vehicleId: car.id });
-                    return map;
-                  })}
-                  options={[{ value: "", label: "No captain" }, ...goingPeople
-                    .filter((employee) => { const seat = seatOf(employee.id); return !(seat?.role === "driver" && seat.vehicleId !== car.id); })
-                    .map((employee) => { const seat = seatOf(employee.id); return { value: String(employee.id), label: personName(employee), hint: seat && seat.vehicleId !== car.id ? seatLabel(seat) : seat?.role === "passenger" ? "In this car" : "" }; })]} />
-              </label>
-              <button type="button" className="car-panel-close" onClick={() => setOpenCar(null)} aria-label="Close">×</button>
-            </div>
-            <p className="place-note">Tick who rides in {car.name}. Ticking someone from another car moves them here.</p>
-            <ul className="attendees-list car-people">{goingPeople.filter((employee) => driverOf.get(car.id) !== employee.id).map((employee) => {
-              const seat = seatOf(employee.id);
-              const here = seat?.role === "passenger" && seat.vehicleId === car.id;
-              const otherCaptain = seat?.role === "driver";
-              const full = !here && peopleIn(car.id) >= car.seats;
-              return <li key={employee.id}><label className={`${here ? "is-coming" : ""}${otherCaptain || full ? " is-locked" : ""}${changed(employee.id) ? " is-changed" : ""}`}
-                title={otherCaptain ? `${seatLabel(seat)}. Change that car's captain first.` : full ? `${car.name} is full` : undefined}>
-                <input type="checkbox" checked={here} disabled={otherCaptain || full}
-                  onChange={() => choose(employee.id, here ? "" : `p:${car.id}`)} />
-                <b>{personName(employee)}</b><small>{employee.employee_id}</small>
-                {seat && !here && <i className="seat-tag">{seatLabel(seat)}</i>}
-              </label></li>;
-            })}</ul>
-          </div>}
+          {/* 2. For each car: its captain and its passengers, picked from who is coming. */}
+          {goingCars.length > 0 && <p className="seat-step">2. Captain and passengers {unseated > 0 && <em>{unseated} coming {unseated === 1 ? "person is" : "people are"} not in a car yet</em>}</p>}
+          <div className="car-panels">{goingCars.map((car) => {
+            const captainId = driverOf.get(car.id);
+            const riderIds = goingPeople.filter((employee) => { const seat = seatOf(employee.id); return seat?.role === "passenger" && seat.vehicleId === car.id; }).map((employee) => employee.id);
+            const full = peopleIn(car.id) >= car.seats;
+            return <div key={car.id} className={`car-panel${riderIds.length && !driverOf.has(car.id) ? " is-warn" : ""}`}>
+              <div className="car-panel-head"><strong>🚐 {car.name}</strong><em className={full ? "is-full" : ""}>{peopleIn(car.id)}/{car.seats} seats</em></div>
+              <div className="car-panel-fields">
+                <label>Captain
+                  <SearchSelect value={captainId ? String(captainId) : ""} ariaLabel={`Captain of ${car.name}`} placeholder={driverOf.has(car.id) ? "Captain set" : "Choose captain"}
+                    onChange={(next) => setPlan((before) => {
+                      const map = new Map(before);
+                      if (captainId) map.set(captainId, null);
+                      if (next) map.set(Number(next), { role: "driver", vehicleId: car.id });
+                      return map;
+                    })}
+                    options={[{ value: "", label: "No captain" }, ...goingPeople
+                      .filter((employee) => { const seat = seatOf(employee.id); return !(seat?.role === "driver" && seat.vehicleId !== car.id); })
+                      .map((employee) => { const seat = seatOf(employee.id); return { value: String(employee.id), label: personName(employee), hint: seat && seat.vehicleId !== car.id ? seatLabel(seat) : seat?.role === "passenger" ? "In this car" : "" }; })]} />
+                </label>
+                <label>Passengers
+                  <MultiSearchSelect value={riderIds.map(String)} ariaLabel={`Passengers in ${car.name}`} placeholder="Choose passengers"
+                    summary={riderIds.length ? `${riderIds.length} passenger${riderIds.length === 1 ? "" : "s"}` : undefined}
+                    onChange={(next) => {
+                      const nextIds = new Set(next.map(Number));
+                      setPlan((before) => {
+                        const map = new Map(before);
+                        riderIds.filter((id) => !nextIds.has(id)).forEach((id) => map.set(id, null));
+                        nextIds.forEach((id) => { if (!riderIds.includes(id)) map.set(id, { role: "passenger", vehicleId: car.id }); });
+                        return map;
+                      });
+                    }}
+                    options={goingPeople.filter((employee) => { const seat = seatOf(employee.id); return employee.id !== captainId && seat?.role !== "driver"; })
+                      .map((employee) => { const seat = seatOf(employee.id); const here = seat?.vehicleId === car.id;
+                        return { value: String(employee.id), label: personName(employee), hint: seat && !here ? `${seatLabel(seat)} · moves here` : employee.employee_id, disabled: full && !here }; })} />
+                </label>
+              </div>
+              {riderIds.length > 0 && <ul className="car-riders">{riderIds.map((id) => <li key={id} className={changed(id) ? "is-changed" : ""}>
+                {personName(employees.find((employee) => employee.id === id) || {})}
+                <button type="button" onClick={() => choose(id, "")} aria-label="Remove from car">×</button></li>)}</ul>}
+            </div>;
+          })}</div>
         </>}
       {needDriver.length > 0 && <p className="place-note place-error">{needDriver.map((vehicle) => vehicle.name).join(", ")} {needDriver.length === 1 ? "has" : "have"} passengers but no captain. Choose a captain.</p>}
       {changes > 0 && <p className="place-note seat-unsaved">{changes} change{changes === 1 ? "" : "s"} to cars. Press Save changes to apply.</p>}

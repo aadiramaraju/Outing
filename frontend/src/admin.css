@@ -129,24 +129,24 @@
 
 @media(max-width:600px){.seat-row .seat-select{grid-column:1/-1}}
 
-/* Put people in cars: tap a car, then tick who rides in it */
-.car-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:0;padding:0;list-style:none}
-.car-tile{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:2px;width:100%;padding:10px 12px;border:1px solid #e3e8ec;border-radius:10px;background:#fff;text-align:left;font:inherit;cursor:pointer}
-.car-tile:hover{border-color:#9fd0c6}
-.car-tile b{overflow:hidden;color:#26394a;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
-.car-tile small{grid-column:1;color:#7d8a97;font-size:11px}
-.car-tile i{grid-row:1/3;grid-column:2;align-self:center;padding:3px 8px;border-radius:999px;background:#e4f1ed;color:#2b625a;font-style:normal;font-size:11.5px;font-weight:800}
-.car-tile.is-full i{background:#fdecea;color:#b23b30}
-.car-tile.is-warn{border-color:#e2b765;background:#fffaf0}
-.car-tile.is-open{border-color:#148075;background:#f1f9f7;box-shadow:0 0 0 2px rgba(20,128,117,.18)}
-.car-panel{margin-top:10px;padding:12px;border:1px solid #9fd0c6;border-radius:12px;background:#f8fcfb}
-.car-panel-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.car-panel-head strong{color:#26394a;font-size:14px}
-.car-panel-head em{color:#5f6c7b;font-size:12px;font-style:normal;font-weight:700}
-.car-captain{display:flex;align-items:center;gap:8px;margin-left:auto;color:#5f6c7b;font-size:12px;font-weight:700}
-.car-captain .ss{width:230px}
-.car-panel-close{width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:#7d8a97;font-size:18px;cursor:pointer}
-.car-panel-close:hover{background:#e9eef2}
-.car-people{max-height:280px}
+/* Put people in cars: tick cars, then pick captain and passengers per car */
+.seat-step{margin:12px 0 6px;color:#334254;font-size:12.5px;font-weight:700}
+.seat-step em{margin-left:6px;color:#8a96a3;font-size:11.5px;font-style:normal;font-weight:600}
+.car-pick{max-height:none}
+.attendees-list .seat-tag.is-full{background:#fdecea;color:#b23b30}
+.car-panels{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+.car-panel{padding:12px;border:1px solid #dce6e3;border-radius:12px;background:#fbfdfc}
+.car-panel.is-warn{border-color:#e2b765;background:#fffaf0}
+.car-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.car-panel-head strong{color:#26394a;font-size:13.5px}
+.car-panel-head em{padding:2px 8px;border-radius:999px;background:#e4f1ed;color:#2b625a;font-size:11px;font-style:normal;font-weight:800}
+.car-panel-head em.is-full{background:#fdecea;color:#b23b30}
+.car-panel-fields{display:grid;gap:8px}
+.car-panel-fields>label{display:grid;gap:4px;color:#5f6c7b;font-size:11px;font-weight:700}
+.car-riders{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none}
+.car-riders li{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border:1px solid #cfe3de;border-radius:999px;background:#fff;color:#334254;font-size:11.5px;font-weight:600}
+.car-riders li.is-changed{border-color:#e2b765}
+.car-riders button{width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:#8a96a3;font-size:14px;line-height:1;cursor:pointer}
+.car-riders button:hover{background:#fdecea;color:#b23b30}
 .attendees-list label.is-locked{cursor:not-allowed;opacity:.6}
 .attendees-list label.is-changed{border-color:#e2b765}
