@@ -389,7 +389,7 @@ export default function DriverDashboard() {
                         {passenger.pickup_time && <div className="pickup-time"><small>PICKUP</small><strong>{formatTime(passenger.pickup_time)}</strong></div>}
                         <div className="pickup-state">
                           <div className="pickup-segment" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
-                            {[["waiting", "Waiting"], ["picked_up", "Picked up"], ["not_available", "Not available"]].map(([value, label]) =>
+                            {[["waiting", "Waiting"], ["picked_up", "Picked up"]].map(([value, label]) =>
                               <button key={value} type="button" role="radio" aria-checked={passenger.pickup_status === value}
                                 className={`seg-${value}${passenger.pickup_status === value ? " is-selected" : ""}`}
                                 disabled={workingPickup === passenger.pickup_id}
