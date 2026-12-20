@@ -224,13 +224,13 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
           const pickup = seating.passengers.get(id);
           return <li key={id} className={`seat-row${changed(id) ? " is-changed" : ""}${seat?.role === "driver" ? " is-driver" : ""}`}>
             <b>{personName(employee)}</b><small>{employee.employee_id}</small>
-            <select value={value} onChange={(event) => choose(id, event.target.value)}>
-              <option value="">Not in a car</option>
-              {rideCars.length > 0 && <optgroup label="Passenger in">{rideCars.map((vehicle) => <option key={vehicle.id} value={`p:${vehicle.id}`}>
-                {vehicle.name} ({peopleIn(vehicle.id)}/{vehicle.seats})</option>)}</optgroup>}
-              {driveCars.length > 0 && <optgroup label="Captain">{driveCars.map((vehicle) => <option key={vehicle.id} value={`d:${vehicle.id}`}>
-                🚐 Captain of {vehicle.name}</option>)}</optgroup>}
-            </select>
+            <SearchSelect className="seat-select" value={value} onChange={(next) => choose(id, next)} ariaLabel={`Car for ${personName(employee)}`}
+              searchPlaceholder="Search cars…" emptyText="No car has a free seat"
+              options={[
+                { value: "", label: "Not in a car" },
+                ...rideCars.map((vehicle) => ({ value: `p:${vehicle.id}`, label: `🧍 Passenger in ${vehicle.name}`, hint: `${peopleIn(vehicle.id)}/${vehicle.seats} seats` })),
+                ...driveCars.map((vehicle) => ({ value: `d:${vehicle.id}`, label: `🚐 Captain of ${vehicle.name}`, hint: "Drives" })),
+              ]} />
             {seat ? <button type="button" className="seat-remove" onClick={() => choose(id, "")} title={`Take ${personName(employee)} out of ${vehicleById.get(seat.vehicleId)?.name || "the car"}`}>✕ Remove</button> : <span />}
             <span className="seat-pickup">{changed(id) ? "Not saved yet" : seat?.role === "driver" ? "Captain" : pickup ? (pickup.hasPickup ? "Pickup set" : "No pickup yet") : ""}</span></li>;
         })}</ul>}
