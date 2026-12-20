@@ -194,8 +194,8 @@ export default function EmployeeDashboard() {
             <h2>{trip.outing.name}</h2>{trip.outing.destination && <p>{trip.outing.destination}</p>}</div>
             <div className="employee-trip-status">
               {trip.trip_status === "active"
-                ? <Link className="map-shortcut is-live" to={mapPath}><i className="live-dot" />Live location <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>
-                : <span className="map-shortcut is-disabled" aria-disabled="true" title="Available when your captain turns on live location">Live location off</span>}</div>
+                ? <Link className="map-shortcut is-live" to={mapPath}><i className="live-dot" />Track your captain <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>
+                : null}</div>
           </div>
           <div className="employee-trip-columns">
             <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
@@ -223,8 +223,8 @@ export default function EmployeeDashboard() {
             <div className="fellow-list"><span className="fellow-chip fellow-driver"><i>{trip.driver.name?.slice(0, 1).toUpperCase()}</i>{trip.driver.name}<b>CAPTAIN</b></span>{trip.passengers.map((passenger, index) => <span className={`fellow-chip${passenger.is_self ? " fellow-self" : ""}`} key={`${passenger.name}-${index}`}>
               <i style={passenger.is_self ? undefined : pastel(passenger.name)}>{passenger.name?.slice(0, 1).toUpperCase()}</i>{passenger.name}{passenger.is_self && <b>YOU</b>}</span>)}</div>
           </section>
-          <div className={`employee-live-footer${isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) && trip.latest_location ? " is-paused" : ""}`}><span className={trip.trip_status === "active" ? "live-dot" : ""} />
-            {trip.trip_status === "active" ? (!trip.latest_location ? "Your captain is live. Waiting for the first location…" : isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) ? `Captain's location paused · last update ${clockTime(trip.latest_location.recorded_at)}. Waiting for the captain…` : `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}`) : "Your captain isn’t sharing location right now. It appears when they sign in."}</div>
+          {trip.trip_status === "active" && <div className={`employee-live-footer${isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) && trip.latest_location ? " is-paused" : ""}`}><span className={trip.trip_status === "active" ? "live-dot" : ""} />
+            {trip.trip_status === "active" ? (!trip.latest_location ? "Your captain is live. Waiting for the first location…" : isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) ? `Captain's location paused · last update ${clockTime(trip.latest_location.recorded_at)}. Waiting for the captain…` : `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}`) : ""}</div>}
         </article>)}
       </div> : captainOf.length ? null : <section className="empty-panel"><div className="empty-icon">↗︎</div><span className="eyebrow">NO TRIP ASSIGNED</span>
         <h2>Your outing details will appear here.</h2><p>When your admin assigns you to an outing, you’ll find your pickup and ride details here.</p></section>}
