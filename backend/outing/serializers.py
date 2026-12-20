@@ -239,9 +239,9 @@ class VehicleSerializer(serializers.ModelSerializer):
 class OutingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Outing
-        fields = ("id", "name", "date", "destination", "destination_latitude", "destination_longitude", "attendees", "vehicles", "departure_location",
+        fields = ("id", "name", "date", "destination", "destination_latitude", "destination_longitude", "attendees", "departure_location",
                   "departure_time", "expected_return_time", "description", "status", "created_at", "updated_at")
-        extra_kwargs = {"attendees": {"required": False}, "vehicles": {"required": False}}
+        extra_kwargs = {"attendees": {"required": False}}
         read_only_fields = ("created_at", "updated_at")
 
     def validate(self, attrs):
@@ -264,13 +264,6 @@ class OutingSerializer(serializers.ModelSerializer):
             names += [f"{ov.driver.user.get_full_name() or ov.driver.user.username} (captain of {ov.vehicle})" for ov in driving]
             if names:
                 raise serializers.ValidationError({"attendees": "Remove these people from their car first: " + ", ".join(names) + "."})
-        if self.instance and "vehicles" in attrs:
-            keep_cars = {vehicle.pk for vehicle in attrs["vehicles"]}
-            assigned = [ov.vehicle for ov in self.instance.outing_vehicles.select_related("vehicle")
-                        if ov.vehicle_id not in keep_cars]
-            if assigned:
-                raise serializers.ValidationError({"vehicles": "Remove these cars from the outing first: "
-                                                   + ", ".join(str(car) for car in assigned) + "."})
         departure = attrs.get("departure_time", getattr(self.instance, "departure_time", None))
         returned = attrs.get("expected_return_time", getattr(self.instance, "expected_return_time", None))
         if departure and returned and returned <= departure:
@@ -279,12 +272,9 @@ class OutingSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         attendees = validated_data.pop("attendees", None)
-        vehicles = validated_data.pop("vehicles", None)
         outing = Outing.objects.create(created_by=self.context["request"].user, **validated_data)
         if attendees is not None:
             outing.attendees.set(attendees)
-        if vehicles is not None:
-            outing.vehicles.set(vehicles)
         return outing
 
 
@@ -304,9 +294,6 @@ class OutingVehicleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Cars cannot be assigned to cancelled or completed outings.")
         if vehicle and not vehicle.is_active:
             raise serializers.ValidationError({"vehicle": "Select an active vehicle."})
-        if outing and vehicle and outing.vehicles.exists() and not outing.vehicles.filter(pk=vehicle.pk).exists():
-            raise serializers.ValidationError({"vehicle": f"{vehicle} was not selected for {outing.name}. "
-                                               "Tick it in the outing's 'Which cars are going?' list first."})
         if driver and not driver.is_active:
             raise serializers.ValidationError({"driver": "Select an active captain."})
         if outing and driver:
@@ -314,11 +301,6 @@ class OutingVehicleSerializer(serializers.ModelSerializer):
             if other:
                 raise serializers.ValidationError({"driver": f"{driver.user.get_full_name() or driver.user.username} is already captain of {other.vehicle} on this outing."})
         return attrs
-
-    def create(self, validated_data):
-        assignment = super().create(validated_data)
-        assignment.outing.vehicles.add(assignment.vehicle)
-        return assignment
 
 
 class PassengerAssignmentSerializer(serializers.ModelSerializer):
