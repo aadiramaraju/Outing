@@ -88,3 +88,65 @@
 @media(max-width:600px){.place-row{flex-direction:column}.place-map-button{width:100%}}
 .place-coords-toggle{align-self:flex-start;padding:2px 0;border:0;background:none;color:#0c6f66;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}
 .place-use-name{padding:0;border:0;background:none;color:#0c6f66;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}
+/* outing form: who is coming */
+.attendees-count{margin-left:6px;padding:2px 8px;border-radius:999px;background:#e4f1ed;color:#2b625a;font-style:normal;font-size:10.5px}
+.attendees-tools{display:flex;gap:8px}
+.attendees-tools input{flex:1;min-width:0}
+.attendees-tools button{flex:none;min-height:39px;padding:0 12px;border:1px solid #dce2e8;border-radius:7px;background:#fff;color:#0c6f66;font-size:11px;font-weight:700}
+.attendees-tools button:disabled{color:#a3adb8}
+.attendees-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;max-height:320px;margin:0;padding:2px;overflow:auto;list-style:none}
+.attendees-list label{display:grid;grid-template-columns:18px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;padding:8px 10px;border:1px solid #e3e8ec;border-radius:8px;background:#fff;cursor:pointer}
+.attendees-list label.is-coming{border-color:#9fd0c6;background:#f1f9f7}
+.attendees-list input{grid-row:1/3;width:16px;height:16px;accent-color:#148075}
+.attendees-list b{overflow:hidden;color:#334254;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.attendees-list small{grid-column:2;color:#8a96a3;font-size:10.5px;font-weight:500}
+.attendees-list i{grid-row:1/3;grid-column:3;padding:2px 6px;border-radius:5px;background:#eef3f7;color:#5f6c7b;font-style:normal;font-size:9.5px;font-weight:700}
+.attendees-empty{padding:12px;color:#8a96a3;font-size:11px}
+.coming-note{margin:8px 0 0;color:#6b7785;font-size:12px}
+.coming-note a{color:#0c6f66;font-weight:700}
+@media(max-width:600px){.attendees-tools{flex-wrap:wrap}.attendees-tools input{flex-basis:100%}.attendees-tools button{flex:1}}
+.attendees-list label.is-seated{cursor:default}
+.attendees-list input:disabled{opacity:.7}
+.attendees-list .seat-tag{background:#e4f1ed;color:#2b625a}
+.form-save-error{grid-column:1/-1;margin:0}
+/* outing form: put people in cars */
+.seat-plan{margin-top:10px;padding-top:12px;border-top:1px solid #e6ebef}
+.seat-plan-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.seat-plan-head strong{color:#334254;font-size:13px}
+.seat-plan-cars{display:flex;flex-wrap:wrap;gap:6px}
+.seat-plan-cars span{padding:3px 9px;border-radius:999px;background:#eef3f7;color:#5f6c7b;font-size:10.5px;font-weight:700}
+.seat-plan-cars span b{color:#2b625a}
+.seat-plan-cars span.is-full{background:#fdeceb;color:#a5493f}.seat-plan-cars span.is-full b{color:#a5493f}
+.seat-rows{display:flex;flex-direction:column;margin:0;padding:0;border:1px solid #e3e8ec;border-radius:9px;list-style:none;overflow:hidden}
+.seat-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.7fr) minmax(170px,1.2fr) minmax(0,.8fr);align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #eef1f4;background:#fff}
+.seat-row:first-child{border-top:0}
+.seat-row b{overflow:hidden;color:#334254;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.seat-row small{color:#8a96a3;font-size:10.5px;font-weight:500}
+.seat-row select{width:100%;min-height:34px;padding:0 8px;border:1px solid #dce2e8;border-radius:7px;background:#fff;color:#334254;font:600 11.5px "DM Sans",sans-serif}
+.seat-row.is-changed{background:#fffaf0}
+.seat-row.is-changed select{border-color:#e2b765}
+.seat-row.is-driver{background:#f7faf9}
+.seat-fixed{color:#2b625a;font-size:11.5px;font-weight:700}
+.seat-pickup{color:#8a96a3;font-size:10.5px;font-weight:600;text-align:right}
+.seat-row.is-changed .seat-pickup{color:#b07a17}
+.seat-unsaved{margin-top:8px;color:#b07a17;font-weight:700}
+@media(max-width:600px){
+  .seat-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+  .seat-row select,.seat-row .seat-fixed{grid-column:1/-1}
+  .seat-pickup{grid-column:1/-1;text-align:left}
+  .seat-row .seat-pickup:empty{display:none}
+}
+.seat-plan-cars span.is-warn{background:#fff4dc;color:#9a6a12}.seat-plan-cars span.is-warn b{color:#9a6a12}
+.seat-row.is-driver select{border-color:#9fd0c6;background:#f1f9f7}
+/* cars: number and photo */
+.photo-row{display:flex;align-items:center;gap:14px}
+.photo-preview{display:grid;flex:none;place-items:center;width:132px;height:92px;border:1px solid #dce2e8;border-radius:10px;background:#f6f8fa;overflow:hidden}
+.photo-preview img{width:100%;height:100%;object-fit:cover}
+.photo-preview.is-empty span{font-size:30px;opacity:.5}
+.photo-actions{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.photo-actions small{color:#8a96a3;font-size:10.5px;font-weight:500}
+.photo-pick{display:inline-flex;align-items:center;min-height:36px;padding:0 13px;border:1px solid #cfe1dc;border-radius:8px;background:#eef8f5;color:#0c6f66;font-size:11.5px;font-weight:700;cursor:pointer}
+.photo-pick input{display:none}
+.table-photo{display:inline-grid;place-items:center;width:52px;height:36px;border-radius:7px;object-fit:cover;background:#f2f5f7;vertical-align:middle}
+.table-photo.is-empty{font-size:16px;opacity:.55}
+@media(max-width:600px){.photo-row{align-items:flex-start}.photo-preview{width:104px;height:74px}}

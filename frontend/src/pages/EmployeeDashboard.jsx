@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
@@ -50,12 +50,17 @@ export default function EmployeeDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [connectedOutings, setConnectedOutings] = useState(new Set());
+  const [captainOf, setCaptainOf] = useState([]); // cars this person is captain of
 
   // quiet: refresh in the background (e.g. the admin moved a pickup point) without the loading screen.
   const loadTrips = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     setError("");
-    try { setTrips(await apiRequest("/assignments/my-outing/")); }
+    try {
+      const all = await apiRequest("/assignments/my-outing/");
+      setTrips(all.filter((trip) => trip.my_role !== "captain"));
+      setCaptainOf(all.filter((trip) => trip.my_role === "captain"));
+    }
     catch (requestError) { setError(requestError.message || "Your outing details could not be loaded."); }
     finally { setLoading(false); }
   }, []);
@@ -141,14 +146,34 @@ export default function EmployeeDashboard() {
     };
   }, [outingKey]);
 
+  // A captain who isn't riding in any car goes straight to the captain screen.
+  if (!loading && captainOf.length && !trips.length) return <Navigate to="/driver" replace />;
+
   return <main className="app-shell">
     <header className="app-topbar"><Link className="brand" to={homePath}><span className="brand-mark">O</span><span>outingmate</span></Link>
       <div className="topbar-user"><span className="avatar">{user.name?.slice(0, 1).toUpperCase()}</span><span className="user-name">{user.name}</span>
         {isAdmin ? <Link className="back-link back-button topbar-back" to="/admin"><span aria-hidden="true">←</span> Admin panel</Link> : <button className="text-button" onClick={signOut}>Sign out</button>}</div></header>
     <section className="dashboard-wrap employee-wrap">
       <h1 className="driver-page-title">Your trip details</h1>
-      {mapClosed && <div className="notice employee-map-closed" role="status">The driver turned off live location, so the map was closed.<button onClick={() => setMapClosed(false)} aria-label="Dismiss">×</button></div>}
+      {mapClosed && <div className="notice employee-map-closed" role="status">The captain turned off live location, so the map was closed.<button onClick={() => setMapClosed(false)} aria-label="Dismiss">×</button></div>}
       {error && <div className="notice notice-error employee-error" role="alert">{error}</div>}
+      {captainOf.map((trip) => <section key={trip.outing_vehicle_id} className="captain-box">
+        <div className="captain-card">
+          <span className="captain-card-icon" aria-hidden="true">🚐</span>
+          <span><strong>You are the captain of {trip.vehicle.name}</strong><small>{trip.outing.name} · {trip.outing.date} · {trip.passengers.length} passenger{trip.passengers.length === 1 ? "" : "s"}
+            {trip.trip_status === "active" ? " · sharing live location" : ""}</small></span>
+          <Link to="/driver"><b>{trip.trip_status === "active" ? "Open captain screen" : "Share live location"} →</b></Link>
+        </div>
+        {/* Who this captain picks up, in the planned order when there is one. */}
+        {trip.passengers.length ? <ol className="captain-pickups">
+          {[...trip.passengers].sort((a, b) => (a.route_order || 99) - (b.route_order || 99) || a.name.localeCompare(b.name)).map((passenger) => <li key={passenger.pickup_id}
+            className={passenger.pickup_status !== "waiting" ? "is-done" : ""}>
+            <span className="captain-pickup-name">{passenger.name}</span>
+            <span className="captain-pickup-where">{passenger.pickup_address || "No pickup point yet"}{passenger.pickup_time ? ` · ${new Date(passenger.pickup_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</span>
+            <span className="captain-pickup-status">{passenger.pickup_status.replaceAll("_", " ")}</span>
+          </li>)}
+        </ol> : <p className="captain-pickups-empty">No passengers in your car yet.</p>}
+      </section>)}
       {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your outing…</p></section> : trips.length ? <div className="employee-trip-list">
         {trips.map((trip) => <article className="employee-trip-card" key={trip.outing.id}>
           <div className="employee-trip-head"><div><span className="eyebrow">{trip.outing.date}{trip.outing.departure_time ? ` · DEPARTURE ${new Date(trip.outing.departure_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</span>
@@ -156,7 +181,7 @@ export default function EmployeeDashboard() {
             <div className="employee-trip-status">
               {trip.trip_status === "active"
                 ? <Link className="map-shortcut is-live" to={mapPath}><i className="live-dot" />Live location <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>
-                : <span className="map-shortcut is-disabled" aria-disabled="true" title="Available when your driver turns on live location">Live location off</span>}</div>
+                : <span className="map-shortcut is-disabled" aria-disabled="true" title="Available when your captain turns on live location">Live location off</span>}</div>
           </div>
           <div className="employee-trip-columns">
             <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
@@ -171,13 +196,13 @@ export default function EmployeeDashboard() {
             </section>
           </div>
           <section className="fellow-passengers"><div className="employee-section-title"><span className="eyebrow">TRAVELLING WITH YOU</span><span className="passenger-count">{trip.passengers.length + 1}</span></div>
-            <div className="fellow-list"><span className="fellow-chip fellow-driver"><i>{trip.driver.name?.slice(0, 1).toUpperCase()}</i>{trip.driver.name}<b>DRIVING</b></span>{trip.passengers.map((passenger, index) => <span className={`fellow-chip${passenger.is_self ? " fellow-self" : ""}`} key={`${passenger.name}-${index}`}>
+            <div className="fellow-list"><span className="fellow-chip fellow-driver"><i>{trip.driver.name?.slice(0, 1).toUpperCase()}</i>{trip.driver.name}<b>CAPTAIN</b></span>{trip.passengers.map((passenger, index) => <span className={`fellow-chip${passenger.is_self ? " fellow-self" : ""}`} key={`${passenger.name}-${index}`}>
               <i style={passenger.is_self ? undefined : pastel(passenger.name)}>{passenger.name?.slice(0, 1).toUpperCase()}</i>{passenger.name}{passenger.is_self && <b>YOU</b>}</span>)}</div>
           </section>
           <div className={`employee-live-footer${isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) && trip.latest_location ? " is-paused" : ""}`}><span className={trip.trip_status === "active" ? "live-dot" : ""} />
-            {trip.trip_status === "active" ? (!trip.latest_location ? "Your driver is live. Waiting for the first location…" : isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) ? `Driver's location paused · last update ${clockTime(trip.latest_location.recorded_at)}. Waiting for the driver…` : `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}`) : "Your driver isn’t sharing location right now. It appears when they sign in."}</div>
+            {trip.trip_status === "active" ? (!trip.latest_location ? "Your captain is live. Waiting for the first location…" : isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) ? `Captain's location paused · last update ${clockTime(trip.latest_location.recorded_at)}. Waiting for the captain…` : `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}`) : "Your captain isn’t sharing location right now. It appears when they sign in."}</div>
         </article>)}
-      </div> : <section className="empty-panel"><div className="empty-icon">↗︎</div><span className="eyebrow">NO TRIP ASSIGNED</span>
+      </div> : captainOf.length ? null : <section className="empty-panel"><div className="empty-icon">↗︎</div><span className="eyebrow">NO TRIP ASSIGNED</span>
         <h2>Your outing details will appear here.</h2><p>When your admin assigns you to an outing, you’ll find your pickup and ride details here.</p></section>}
     </section>
   </main>;

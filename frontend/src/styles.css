@@ -352,3 +352,25 @@ a{color:inherit;text-decoration:none}
 .driver-wrap .pickup-person .route-distance.no-pin{color:#9a6b1c;font-weight:600}
 .driver-parked-notice{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border:1px solid #f3dfb8;background:#fff8ec;color:#8a5a12;font-size:13px;line-height:1.5}
 .driver-parked-notice button{flex:none;border:0;background:none;color:inherit;font-size:18px;line-height:1;cursor:pointer}
+/* employee page: "You are the captain of ..." card that opens the captain screen */
+.captain-box{margin:0 0 16px;border:1px solid #9fd0c6;border-radius:14px;background:#fff;box-shadow:0 6px 18px rgba(20,100,90,.08);overflow:hidden}
+.captain-card{display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(135deg,#eaf7f3,#f7fcfa);color:#22384a}
+.captain-card a{flex:none;text-decoration:none}
+.captain-card-icon{display:grid;flex:none;place-items:center;width:42px;height:42px;border-radius:12px;background:#147d73;font-size:20px}
+.captain-card>span:nth-child(2){display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.captain-card strong{font-size:15px}
+.captain-card small{color:#5f6c7b;font-size:12px}
+.captain-card b{flex:none;padding:9px 13px;border-radius:10px;background:#147d73;color:#fff;font-size:12.5px;white-space:nowrap}
+@media(max-width:600px){.captain-card{flex-wrap:wrap}.captain-card b{width:100%;text-align:center}}
+
+.captain-pickups{margin:0;padding:6px 16px 10px;list-style:none;counter-reset:pickup}
+.captain-pickups li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:9px 0;border-top:1px solid #eef1f4;counter-increment:pickup}
+.captain-pickups li:first-child{border-top:0}
+.captain-pickups li:before{content:counter(pickup);grid-row:1/3;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#147d73;color:#fff;font-size:11.5px;font-weight:800}
+.captain-pickups li.is-done:before{content:"✓";background:#fff;color:#147d73;box-shadow:inset 0 0 0 2px #147d73}
+.captain-pickup-name{color:#22384a;font-size:14px;font-weight:700}
+.captain-pickup-where{grid-column:2;color:#5f6c7b;font-size:12.5px}
+.captain-pickup-status{grid-row:1/3;grid-column:3;padding:3px 9px;border-radius:999px;background:#eef3f7;color:#5f6c7b;font-size:11px;font-weight:700;text-transform:capitalize}
+.captain-pickups li.is-done .captain-pickup-status{background:#e4f1ed;color:#2b625a}
+.captain-pickups-empty{margin:0;padding:12px 16px;color:#7a8796;font-size:13px}
+@media(max-width:600px){.captain-card a{width:100%}}

@@ -96,10 +96,11 @@ export async function login(identifier) {
 export async function logout() {
   const session = getStoredSession();
   if (!session?.refresh || !session?.access) return;
-  if (session.user?.role === "driver") {
+  {
+    // Signing out stops live location for any car this person is captain of.
     try {
       const trips = await apiRequest("/assignments/my-outing/");
-      await Promise.allSettled(trips.filter((trip) => trip.trip_status === "active").map((trip) => apiRequest("/tracking/pause/", {
+      await Promise.allSettled(trips.filter((trip) => trip.trip_status === "active" && (trip.my_role || "captain") === "captain").map((trip) => apiRequest("/tracking/pause/", {
         method: "POST",
         body: JSON.stringify({ outing_vehicle: trip.outing_vehicle_id }),
       })));

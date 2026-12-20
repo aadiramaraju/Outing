@@ -10,6 +10,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework import viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -78,22 +79,19 @@ class MyOutingView(APIView):
     def get(self, request):
         _switch_off_silent_trips()
         user = request.user
-        # Admins can also ride in a car (they appear in the employee list), so they see their seat like an employee.
-        rider = user.role in ("employee", "admin")
+        # Anyone can ride in one car and be captain of another (on different outings): each trip says which.
+        if user.role not in ("employee", "admin", "driver"):
+            return Response({"detail": "This endpoint is for assigned employees and captains."}, status=403)
         assignments = OutingVehicle.objects.filter(outing__is_deleted=False).select_related(
             "outing", "vehicle", "driver__user"
-        ).prefetch_related("passengers__employee__user")
-        if rider:
-            assignments = assignments.filter(passengers__employee__user=user)
-        elif user.role == "driver":
-            assignments = assignments.filter(driver__user=user)
-        else:
-            return Response({"detail": "This endpoint is for assigned employees and drivers."}, status=403)
+        ).prefetch_related("passengers__employee__user").filter(Q(passengers__employee__user=user) | Q(driver__user=user))
 
         items = []
         for assignment in assignments.distinct().order_by("outing__date", "outing__departure_time"):
             outing = assignment.outing
             trip = getattr(assignment, "tracking", None)
+            captain = assignment.driver.user_id == user.id
+            rider = not captain
             passengers = []
             my_pickup = None
             for passenger in assignment.passengers.all():
@@ -104,8 +102,8 @@ class MyOutingView(APIView):
                     "pickup_status": passenger.pickup_status,
                     "route_order": passenger.route_order,
                 }
-                # Drivers see pickup instructions for their passengers. Employees see only their own address.
-                if user.role == "driver" or passenger.employee.user_id == user.id:
+                # Captains see pickup instructions for their passengers. Employees see only their own address.
+                if captain or passenger.employee.user_id == user.id:
                     row.update({
                         "pickup_address": passenger.pickup_address,
                         "pickup_latitude": str(passenger.pickup_latitude) if passenger.pickup_latitude is not None else None,
@@ -137,6 +135,7 @@ class MyOutingView(APIView):
                 },
                 "trip_status": trip.status if trip else "not_started",
                 "passengers": passengers,
+                "my_role": "captain" if captain else "passenger",
             }
             if rider:
                 item["my_pickup"] = my_pickup
@@ -193,7 +192,7 @@ class VehicleViewSet(AdminModelViewSet):
 
 
 class OutingViewSet(AdminModelViewSet):
-    queryset = Outing.objects.filter(is_deleted=False).order_by("-date", "name")
+    queryset = Outing.objects.filter(is_deleted=False).prefetch_related("attendees").order_by("-date", "name")
     serializer_class = OutingSerializer
 
     def destroy(self, request, *args, **kwargs):
@@ -201,6 +200,50 @@ class OutingViewSet(AdminModelViewSet):
         outing.is_deleted = True
         outing.save(update_fields=["is_deleted", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="captains")
+    def captains(self, request, pk=None):
+        """Change captains on this outing in one step: {"cars": {"<car on outing id>": <employee id>, ...}}.
+        Handles a passenger becoming captain (their seat is freed) and two captains trading cars."""
+        outing = self.get_object()
+        if outing.status in {Outing.Status.CANCELLED, Outing.Status.COMPLETED}:
+            raise ValidationError({"detail": "This outing is closed, so captains can't change."})
+        wanted = request.data.get("cars") or {}
+        if not isinstance(wanted, dict) or not wanted:
+            raise ValidationError({"cars": "Say which car gets which captain."})
+        with transaction.atomic():
+            cars = {car.pk: car for car in OutingVehicle.objects.select_for_update().filter(outing=outing).select_related("driver__user", "vehicle")}
+            plan = {}
+            for car_id, employee_id in wanted.items():
+                car = cars.get(int(car_id))
+                if car is None:
+                    raise ValidationError({"cars": "That car is not on this outing."})
+                employee = Employee.objects.select_related("user").filter(pk=employee_id).first()
+                if employee is None or not employee.is_active or not employee.user.is_active:
+                    raise ValidationError({"cars": "Choose an active employee as captain."})
+                if outing.attendees.exists() and not outing.attendees.filter(pk=employee.pk).exists():
+                    raise ValidationError({"cars": f"{employee.user.get_full_name() or employee.employee_id} is not marked as coming to {outing.name}."})
+                plan[car.pk] = employee
+            # After the change, nobody may be captain of two cars.
+            final = {car_id: car.driver.user_id for car_id, car in cars.items()}
+            final.update({car_id: employee.user_id for car_id, employee in plan.items()})
+            if len(set(final.values())) != len(final):
+                raise ValidationError({"cars": "One person can't be captain of two cars. Choose a new captain for the other car too."})
+            for car_id, employee in plan.items():
+                driver, _ = Driver.objects.get_or_create(user=employee.user, defaults={"phone": employee.phone, "is_active": True})
+                if not driver.is_active:
+                    driver.is_active = True
+                    driver.save(update_fields=["is_active"])
+                if not employee.is_driver:
+                    employee.is_driver = True
+                    employee.save(update_fields=["is_driver"])
+                # A captain doesn't also sit as a passenger on this outing.
+                PassengerAssignment.objects.filter(outing_vehicle__outing=outing, employee=employee).delete()
+                car = cars[car_id]
+                car.driver = driver
+                car.save(update_fields=["driver"])
+        _broadcast_pickups_changed(*cars.keys())
+        return Response(OutingVehicleSerializer(cars.values(), many=True).data)
 
 
 class OutingVehicleViewSet(AdminModelViewSet):
@@ -241,10 +284,9 @@ def _tracking_access_queryset(user):
     assignments = OutingVehicle.objects.filter(outing__is_deleted=False)
     if user.role == "admin":
         return assignments
-    if user.role == "driver":
-        return assignments.filter(driver__user=user)
-    if user.role == "employee":
-        return assignments.filter(passengers__employee__user=user)
+    if user.role in ("employee", "driver"):
+        # Cars this person is captain of, or rides in.
+        return assignments.filter(Q(driver__user=user) | Q(passengers__employee__user=user)).distinct()
     return assignments.none()
 
 
@@ -516,7 +558,7 @@ class PickupStatusView(APIView):
                     "outing_vehicle__driver__user"
                 ).get(pk=pickup_id, outing_vehicle__driver__user=request.user, outing_vehicle__outing__is_deleted=False)
             except PassengerAssignment.DoesNotExist:
-                return Response({"detail": "Passenger pickup not found for this driver."}, status=404)
+                return Response({"detail": "Passenger pickup not found for this captain."}, status=404)
             # Drivers can switch between waiting / picked up / not available at any time, e.g. to fix a mistake.
             pickup.pickup_status = serializer.validated_data["status"]
             pickup.save(update_fields=["pickup_status"])
@@ -561,7 +603,7 @@ class RouteOrderView(APIView):
         try:
             assignment = OutingVehicle.objects.get(pk=data["outing_vehicle"], driver__user=request.user, outing__is_deleted=False)
         except OutingVehicle.DoesNotExist:
-            return Response({"detail": "Car not found for this driver."}, status=404)
+            return Response({"detail": "Car not found for this captain."}, status=404)
         stops = {stop["pickup_id"]: stop for stop in data["stops"]}
         now = timezone.now()
         with transaction.atomic():

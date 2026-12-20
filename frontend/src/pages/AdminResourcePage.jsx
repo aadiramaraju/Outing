@@ -13,18 +13,19 @@ const configs = {
       { name: "email", label: "Company email", type: "email", required: true },
       { name: "department", label: "Department" }, { name: "phone", label: "Phone" },
       { name: "is_active", label: "Active employee", type: "checkbox", defaultValue: true },
-      { name: "is_driver", label: "Can drive a company car", type: "checkbox", defaultValue: false },
       { name: "is_admin", label: "Admin access (can open the admin panel)", type: "checkbox", defaultValue: false },
     ],
-    columns: [{ key: "employee_id", label: "EMPLOYEE ID" }, { key: "name", label: "NAME" }, { key: "department", label: "DEPARTMENT" }, { key: "email", label: "EMAIL" }, { key: "is_driver", label: "CAN DRIVE", type: "boolean" }, { key: "is_admin", label: "ADMIN", type: "boolean" }, { key: "is_active", label: "STATUS", type: "active" }],
+    columns: [{ key: "employee_id", label: "EMPLOYEE ID" }, { key: "name", label: "NAME" }, { key: "department", label: "DEPARTMENT" }, { key: "email", label: "EMAIL" }, { key: "is_admin", label: "ADMIN", type: "boolean" }, { key: "is_active", label: "STATUS", type: "active" }],
     map: (item) => ({ ...item, name: [item.first_name, item.last_name].filter(Boolean).join(" ") || item.username }),
   },
   vehicles: {
     title: "Cars", singular: "car", endpoint: "/vehicles/", action: "Deactivate", past: "deactivated",
     fields: [
       { name: "name", label: "Car name", required: true },
+      { name: "plate_number", label: "Car number", placeholder: "e.g. TS 09 AB 1234 (optional)" },
+      { name: "photo", label: "Car photo (optional)", type: "photo", full: true },
     ],
-    columns: [{ key: "name", label: "CAR NAME" }, { key: "is_active", label: "STATUS", type: "active" }],
+    columns: [{ key: "photo", label: "PHOTO", type: "photo" }, { key: "name", label: "CAR NAME" }, { key: "plate_number", label: "CAR NUMBER" }, { key: "is_active", label: "STATUS", type: "active" }],
     map: (item) => item,
   },
   outings: {
@@ -33,8 +34,9 @@ const configs = {
       { name: "name", label: "Outing name", required: true }, { name: "date", label: "Outing date", type: "date", required: true },
       { name: "destination", label: "Destination", type: "place", full: true, latName: "destination_latitude", lngName: "destination_longitude" },
       { name: "destination_latitude", type: "coord", hidden: true }, { name: "destination_longitude", type: "coord", hidden: true },
+      { name: "attendees", label: "Who is coming?", type: "attendees", full: true, defaultValue: [] },
     ],
-    columns: [{ key: "name", label: "OUTING" }, { key: "date", label: "DATE" }, { key: "destination", label: "DESTINATION" }, { key: "status", label: "STATUS", type: "status" }],
+    columns: [{ key: "name", label: "OUTING" }, { key: "date", label: "DATE" }, { key: "destination", label: "DESTINATION" }, { key: "attendees", label: "COMING", type: "count" }, { key: "status", label: "STATUS", type: "status" }],
     map: (item) => item,
   },
 };
@@ -46,6 +48,7 @@ function toInputValue(field, value) {
     return local.toISOString().slice(0, 16);
   }
   if (field.type === "checkbox") return Boolean(value);
+  if (field.type === "attendees") return Array.isArray(value) ? value : [];
   return value ?? field.defaultValue ?? "";
 }
 
@@ -129,8 +132,163 @@ function PlaceField({ field, values, setValues }) {
   </div>;
 }
 
+const personName = (employee) => [employee.first_name, employee.last_name].filter(Boolean).join(" ") || employee.username || employee.employee_id;
+
+// Tick the employees going on this outing; only they are offered when putting people in cars.
+const EMPTY_SEATING = { vehicles: [], ovByVehicle: new Map(), drivers: new Map(), passengers: new Map(), otherDrivers: new Map() };
+const sameSeat = (a, b) => (a?.role || null) === (b?.role || null) && (a?.vehicleId || null) === (b?.vehicleId || null);
+// What the server has now for one person: driving a car, riding in one, or nothing.
+const currentSeat = (seating, id) => (seating.drivers.has(id) ? { role: "driver", vehicleId: seating.drivers.get(id) }
+  : seating.passengers.has(id) ? { role: "passenger", vehicleId: seating.passengers.get(id).vehicleId } : null);
+
+// Tick the employees going on this outing, then put each of them in a car (as driver or passenger) right below.
+function AttendeesField({ field, values, setValues, employees, editing, seating = EMPTY_SEATING, plan = new Map(), setPlan }) {
+  const [query, setQuery] = useState("");
+  const vehicleById = new Map(seating.vehicles.map((vehicle) => [vehicle.id, vehicle]));
+  const seatOf = (id) => plan.get(id) || null;
+  const chosen = new Set((values[field.name] || []).map(Number));
+  // Anyone driving or riding stays ticked; set them to "Not in a car" first.
+  if (chosen.size) plan.forEach((seat, id) => { if (seat) chosen.add(id); });
+  const people = employees.filter((employee) => employee.is_active || chosen.has(employee.id))
+    .sort((a, b) => personName(a).localeCompare(personName(b)));
+  const text = query.trim().toLowerCase();
+  const shown = text ? people.filter((employee) => [personName(employee), employee.employee_id, employee.department].join(" ").toLowerCase().includes(text)) : people;
+  const update = (next) => setValues((current) => ({ ...current, [field.name]: [...next] }));
+  const toggle = (id) => { if (seatOf(id)) return; const next = new Set(chosen); if (next.has(id)) next.delete(id); else next.add(id); update(next); };
+  const seatLabel = (seat) => `${seat.role === "driver" ? "Captain of" : "In"} ${vehicleById.get(seat.vehicleId)?.name || "a car"}`;
+
+  // Planned driver and passenger count for every car.
+  const driverOf = new Map([...(seating.otherDrivers || new Map())].map(([vehicleId]) => [vehicleId, null]));
+  const riders = new Map(seating.vehicles.map((vehicle) => [vehicle.id, 0]));
+  plan.forEach((seat, id) => {
+    if (seat?.role === "driver") driverOf.set(seat.vehicleId, id);
+    if (seat?.role === "passenger") riders.set(seat.vehicleId, (riders.get(seat.vehicleId) || 0) + 1);
+  });
+  const peopleIn = (vehicleId) => (driverOf.has(vehicleId) ? 1 : 0) + (riders.get(vehicleId) || 0);
+  const goingPeople = people.filter((employee) => chosen.has(employee.id));
+  const changed = (id) => !sameSeat(currentSeat(seating, id), seatOf(id));
+  const changes = goingPeople.filter((employee) => changed(employee.id)).length;
+  const needDriver = seating.vehicles.filter((vehicle) => (riders.get(vehicle.id) || 0) > 0 && !driverOf.has(vehicle.id));
+  const usedCars = seating.vehicles.filter((vehicle) => peopleIn(vehicle.id) > 0);
+  const choose = (id, value) => setPlan((before) => {
+    const next = new Map(before);
+    next.set(id, value ? { role: value[0] === "d" ? "driver" : "passenger", vehicleId: Number(value.slice(2)) } : null);
+    return next;
+  });
+
+  return <div className="resource-field field-full attendees-field">
+    <span>{field.label} <em className="attendees-count">{chosen.size} of {people.length} coming</em></span>
+    <p className="place-note">Tick everyone going, then choose below who is captain of which car and who rides in it. People in a car stay ticked: set them to "Not in a car" first to untick them.</p>
+    <div className="attendees-tools">
+      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name, ID or department"
+        onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+      <button type="button" onClick={() => update(new Set([...chosen, ...shown.map((employee) => employee.id)]))}>{text ? "Tick shown" : "Tick all"}</button>
+      <button type="button" onClick={() => update([...chosen].filter((id) => seatOf(id) || (text && !shown.some((employee) => employee.id === id))))} disabled={!chosen.size}>{text ? "Untick shown" : "Clear"}</button>
+    </div>
+    <ul className="attendees-list">
+      {shown.map((employee) => { const seat = seatOf(employee.id); return <li key={employee.id}><label className={`${chosen.has(employee.id) ? "is-coming" : ""}${seat ? " is-seated" : ""}`}
+        title={seat ? `${seatLabel(seat)}. Set them to "Not in a car" below to untick.` : undefined}>
+        <input type="checkbox" checked={chosen.has(employee.id)} disabled={Boolean(seat) && chosen.has(employee.id)} onChange={() => toggle(employee.id)} />
+        <b>{personName(employee)}</b><small>{[employee.employee_id, employee.department].filter(Boolean).join(" · ")}</small>
+        {seat && <i className="seat-tag">{seatLabel(seat)}</i>}
+      </label></li>; })}
+      {!shown.length && <li className="attendees-empty">{people.length ? "No one matches your search." : "No employees yet. Add employees first."}</li>}
+    </ul>
+
+    <div className="seat-plan">
+      <div className="seat-plan-head"><strong>Put people in cars</strong>
+        {usedCars.length > 0 && <div className="seat-plan-cars">{usedCars.map((vehicle) => <span key={vehicle.id}
+          className={!driverOf.has(vehicle.id) ? "is-warn" : peopleIn(vehicle.id) >= vehicle.seats ? "is-full" : ""}>
+          {vehicle.name} <b>{peopleIn(vehicle.id)}/{vehicle.seats}</b></span>)}</div>}</div>
+      {!editing ? <p className="place-note">Create the outing first. Then you can put people in cars here.</p>
+        : !seating.vehicles.length ? <p className="place-note">No cars yet. <a href="/admin/vehicles">Add cars</a> first.</p>
+        : !goingPeople.length ? <p className="place-note">Tick who is coming above, and they will appear here.</p>
+        : <ul className="seat-rows">{goingPeople.map((employee) => {
+          const id = employee.id;
+          const seat = seatOf(id);
+          const value = seat ? `${seat.role === "driver" ? "d" : "p"}:${seat.vehicleId}` : "";
+          // Drive: cars with no driver yet. Ride: cars that have a driver and a free seat. The person's own choice always stays.
+          const driveCars = seating.vehicles.filter((vehicle) => (seat?.role === "driver" && seat.vehicleId === vehicle.id) || !driverOf.has(vehicle.id));
+          const rideCars = seating.vehicles.filter((vehicle) => (seat?.role === "passenger" && seat.vehicleId === vehicle.id)
+            || (driverOf.has(vehicle.id) && driverOf.get(vehicle.id) !== id && (riders.get(vehicle.id) || 0) < vehicle.seats - 1));
+          const pickup = seating.passengers.get(id);
+          return <li key={id} className={`seat-row${changed(id) ? " is-changed" : ""}${seat?.role === "driver" ? " is-driver" : ""}`}>
+            <b>{personName(employee)}</b><small>{employee.employee_id}</small>
+            <select value={value} onChange={(event) => choose(id, event.target.value)}>
+              <option value="">Not in a car</option>
+              {rideCars.length > 0 && <optgroup label="Passenger in">{rideCars.map((vehicle) => <option key={vehicle.id} value={`p:${vehicle.id}`}>
+                {vehicle.name} ({peopleIn(vehicle.id)}/{vehicle.seats})</option>)}</optgroup>}
+              {driveCars.length > 0 && <optgroup label="Captain">{driveCars.map((vehicle) => <option key={vehicle.id} value={`d:${vehicle.id}`}>
+                🚐 Captain of {vehicle.name}</option>)}</optgroup>}
+            </select>
+            <span className="seat-pickup">{changed(id) ? "Not saved yet" : seat?.role === "driver" ? "Captain" : pickup ? (pickup.hasPickup ? "Pickup set" : "No pickup yet") : ""}</span></li>;
+        })}</ul>}
+      {needDriver.length > 0 && <p className="place-note place-error">{needDriver.map((vehicle) => vehicle.name).join(", ")} {needDriver.length === 1 ? "has" : "have"} passengers but no captain. Choose a captain.</p>}
+      {changes > 0 && <p className="place-note seat-unsaved">{changes} change{changes === 1 ? "" : "s"} to cars. Press Save changes to apply.</p>}
+    </div>
+  </div>;
+}
+
+// Shrink a picked photo in the browser (max 800 px, JPEG) so it can be saved with the car.
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    // Any image the browser can open (JPG, PNG, WEBP, GIF, BMP, AVIF, HEIC where supported); saved as a small JPEG.
+    if (file.type && !file.type.startsWith("image/")) { reject(new Error("This file is not a photo. Choose an image file.")); return; }
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      const scale = Math.min(1, 800 / Math.max(image.width, image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff"; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.75));
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error(/\.(heic|heif)$/i.test(file.name)
+        ? "This browser can't open iPhone HEIC photos. Pick it from the iPhone itself, or save it as JPG first."
+        : "This photo could not be opened. Try another one."));
+    };
+    image.src = url;
+  });
+}
+
+function PhotoField({ field, values, setValues }) {
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const value = values[field.name] || "";
+  async function pick(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setProblem(""); setBusy(true);
+    try { const photo = await shrinkPhoto(file); setValues((current) => ({ ...current, [field.name]: photo })); }
+    catch (pickError) { setProblem(pickError.message); }
+    finally { setBusy(false); }
+  }
+  return <div className="resource-field field-full photo-field">
+    <span>{field.label}</span>
+    <div className="photo-row">
+      <div className={`photo-preview${value ? "" : " is-empty"}`}>{value ? <img src={value} alt="Car" /> : <span>🚗</span>}</div>
+      <div className="photo-actions">
+        <label className="photo-pick">{busy ? "Preparing…" : value ? "Change photo" : "Choose photo"}
+          <input type="file" accept="image/*,.heic,.heif" onChange={pick} disabled={busy} /></label>
+        {value && <button type="button" className="place-clear" onClick={() => setValues((current) => ({ ...current, [field.name]: "" }))}>Remove photo</button>}
+        <small>Any photo: JPG, PNG, WEBP, GIF, HEIC… It is made smaller before saving.</small>
+        {problem && <small className="place-error">{problem}</small>}
+      </div>
+    </div>
+  </div>;
+}
+
 function displayValue(item, column) {
   const value = item[column.key];
+  if (column.type === "photo") return value ? <img className="table-photo" src={value} alt="" /> : <span className="table-photo is-empty">🚗</span>;
+  if (column.type === "count") return Array.isArray(value) && value.length ? value.length : "—";
   if (column.type === "boolean") return value ? "Yes" : "No";
   if (column.type === "active") return <span className={`admin-status ${value ? "admin-status-active" : "admin-status-inactive"}`}>{value ? "Active" : "Inactive"}</span>;
   if (column.type === "status") return <span className={`admin-status admin-status-${value}`}>{value?.replaceAll("_", " ")}</span>;
@@ -148,6 +306,45 @@ export default function AdminResourcePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [employees, setEmployees] = useState([]);
+  const needsEmployees = Boolean(config?.fields.some((field) => field.type === "attendees"));
+  useEffect(() => { if (needsEmployees) apiRequest("/employees/").then(setEmployees).catch(() => {}); }, [needsEmployees]);
+  // Outing being edited: its cars, who drives each, who sits in each, and the planned seat changes.
+  const [seating, setSeating] = useState(EMPTY_SEATING);
+  const [plan, setPlan] = useState(new Map());
+  const loadSeating = useCallback(async (outing, keepPlan = false) => {
+    const [cars, passengers, vehicles, drivers, people] = await Promise.all([apiRequest("/assignments/vehicle/"), apiRequest("/assignments/passenger/"),
+      apiRequest("/vehicles/"), apiRequest("/drivers/"), apiRequest("/employees/")]);
+    const mine = cars.filter((car) => car.outing === outing.id);
+    const next = { vehicles: [], ovByVehicle: new Map(), drivers: new Map(), passengers: new Map(), otherDrivers: new Map(), driverRecords: drivers };
+    // Every active car can be used; cars already on this outing are listed even if switched off since.
+    vehicles.filter((vehicle) => vehicle.is_active || mine.some((row) => row.vehicle === vehicle.id))
+      .forEach((vehicle) => next.vehicles.push({ id: vehicle.id, name: vehicle.name || vehicle.registration_number || "Car", seats: Math.max(vehicle.seat_capacity || 5, 1) }));
+    mine.forEach((row) => {
+      next.ovByVehicle.set(row.vehicle, row.id);
+      const email = drivers.find((driver) => driver.id === row.driver)?.email?.toLowerCase();
+      const person = email && people.find((employee) => employee.email?.toLowerCase() === email);
+      if (person) next.drivers.set(person.id, row.vehicle);
+      else next.otherDrivers.set(row.vehicle, true); // driver account not in Employees: leave this car's driver alone
+    });
+    passengers.forEach((passenger) => {
+      const row = mine.find((car) => car.id === passenger.outing_vehicle);
+      if (row) next.passengers.set(passenger.employee, { id: passenger.id, vehicleId: row.vehicle, hasPickup: passenger.pickup_latitude != null || Boolean(passenger.pickup_address) });
+    });
+    next.vehicles.sort((a, b) => a.name.localeCompare(b.name));
+    setSeating(next);
+    if (!keepPlan) {
+      const seats = new Map();
+      next.drivers.forEach((vehicleId, id) => seats.set(id, { role: "driver", vehicleId }));
+      next.passengers.forEach((seat, id) => seats.set(id, { role: "passenger", vehicleId: seat.vehicleId }));
+      setPlan(seats);
+    }
+  }, []);
+  useEffect(() => {
+    setSeating(EMPTY_SEATING); setPlan(new Map());
+    if (!needsEmployees || !editing) return;
+    loadSeating(editing).catch(() => {});
+  }, [needsEmployees, editing, loadSeating]);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -180,6 +377,8 @@ export default function AdminResourcePage() {
         const value = values[field.name];
         if (field.type === "checkbox") payload[field.name] = Boolean(value);
         else if (field.type === "number") payload[field.name] = value === "" ? "" : Number(value);
+        else if (field.type === "attendees") payload[field.name] = (value || []).length
+          ? [...new Set([...(value || []).map(Number), ...[...plan].filter(([, seat]) => seat).map(([id]) => id)])] : [];
         else if (field.type === "coord") payload[field.name] = value === "" || value == null ? null : Number(Number(value).toFixed(6));
         else payload[field.name] = value;
       });
@@ -191,12 +390,93 @@ export default function AdminResourcePage() {
           payload[field.latName] = null; payload[field.lngName] = null;
         }
       });
-      await apiRequest(editing ? `${config.endpoint}${editing.id}/` : config.endpoint, {
+      // Seat changes (outing form). Order matters: free seats and drivers first, save the outing, then seat people.
+      const seatChanges = needsEmployees && editing ? [...plan].filter(([id, seat]) => !sameSeat(currentSeat(seating, id), seat)) : [];
+      const nameOf = (id) => personName(employees.find((employee) => employee.id === id) || { employee_id: `#${id}` });
+      const vehicleName = (vehicleId) => seating.vehicles.find((vehicle) => vehicle.id === vehicleId)?.name || "the car";
+      const step = async (who, request) => { try { return await request(); } catch (stepError) { throw new Error(`${who}: ${stepError.message}`); } };
+      const ovFor = new Map(seating.ovByVehicle); // car -> its place on this outing
+      const seated = new Map([...seating.passengers].map(([id, seat]) => [id, seat.id])); // passenger seats that still exist
+      const later = []; // [employee, car] passengers to seat after the outing is saved
+      if (seatChanges.length) {
+        const plannedDriver = new Map();
+        const plannedRiders = new Map();
+        const keptDriver = new Set((seating.otherDrivers || new Map()).keys());
+        plan.forEach((seat, id) => {
+          if (seat?.role === "driver") plannedDriver.set(seat.vehicleId, id);
+          if (seat?.role === "passenger") plannedRiders.set(seat.vehicleId, (plannedRiders.get(seat.vehicleId) || 0) + 1);
+        });
+        const noDriver = [...plannedRiders.keys()].filter((vehicleId) => !plannedDriver.has(vehicleId) && !keptDriver.has(vehicleId));
+        if (noDriver.length) throw new Error(`${noDriver.map(vehicleName).join(", ")} ${noDriver.length === 1 ? "has" : "have"} passengers but no captain. Choose a captain.`);
+        const passengerMoves = seatChanges.filter(([, seat]) => seat?.role === "passenger");
+        // 1. People leaving a passenger seat for no car or for the wheel.
+        for (const [id] of seatChanges) {
+          if (seated.has(id) && plan.get(id)?.role !== "passenger") {
+            await step(nameOf(id), () => apiRequest(`/assignments/passenger/${seated.get(id)}/`, { method: "DELETE" }));
+            seated.delete(id);
+          }
+        }
+        // 2. Passengers moving to a car already on the outing: move them now (keeps their pickup point).
+        for (const [id, seat] of passengerMoves) {
+          if (seated.has(id) && ovFor.has(seat.vehicleId)) {
+            await step(nameOf(id), () => apiRequest(`/assignments/passenger/${seated.get(id)}/`, { method: "PATCH", body: JSON.stringify({ outing_vehicle: ovFor.get(seat.vehicleId) }) }));
+          } else later.push([id, seat.vehicleId]);
+        }
+        // 3. Cars no one will be in any more come off the outing. (A passenger still inside moves to a brand-new car: seat them again later.)
+        for (const [vehicleId, ovId] of [...ovFor]) {
+          if (plannedDriver.has(vehicleId) || plannedRiders.has(vehicleId) || keptDriver.has(vehicleId)) continue;
+          [...seating.passengers].filter(([id, seat]) => seat.vehicleId === vehicleId && seated.has(id)).forEach(([id]) => seated.delete(id));
+          await step(vehicleName(vehicleId), () => apiRequest(`/assignments/vehicle/${ovId}/`, { method: "DELETE" }));
+          ovFor.delete(vehicleId);
+        }
+        // 4. Drivers: a change can be made once the new driver isn't driving another car on this outing.
+        let driverRecords = seating.driverRecords || [];
+        const driverIdFor = async (employeeId) => {
+          const person = employees.find((employee) => employee.id === employeeId);
+          if (!person) throw new Error("Employee not found.");
+          if (!person.is_driver) await apiRequest(`/employees/${person.id}/`, { method: "PATCH", body: JSON.stringify({ is_driver: true }) });
+          let record = driverRecords.find((driver) => driver.email?.toLowerCase() === person.email?.toLowerCase());
+          if (!record) { driverRecords = await apiRequest("/drivers/"); record = driverRecords.find((driver) => driver.email?.toLowerCase() === person.email?.toLowerCase()); }
+          if (!record) throw new Error("Captain access could not be turned on for this employee.");
+          return record.id;
+        };
+        // Captains of cars already on the outing change in one step on the server (two captains may trade cars).
+        const captainChanges = [...plannedDriver].filter(([vehicleId, id]) => seating.drivers.get(id) !== vehicleId);
+        const onOuting = captainChanges.filter(([vehicleId]) => ovFor.has(vehicleId));
+        if (onOuting.length) {
+          await step(onOuting.map(([, id]) => nameOf(id)).join(", "), () => apiRequest(`/outings/${editing.id}/captains/`, {
+            method: "POST", body: JSON.stringify({ cars: Object.fromEntries(onOuting.map(([vehicleId, id]) => [ovFor.get(vehicleId), id])) }),
+          }));
+        }
+        // Cars new to this outing join with their captain.
+        for (const [vehicleId, id] of captainChanges.filter(([vehicleId]) => !ovFor.has(vehicleId))) {
+          const driverId = await step(nameOf(id), () => driverIdFor(id));
+          ovFor.set(vehicleId, (await step(nameOf(id), () => apiRequest("/assignments/vehicle/", { method: "POST", body: JSON.stringify({ outing: editing.id, vehicle: vehicleId, driver: driverId }) }))).id);
+        }
+      }
+      const saved = await apiRequest(editing ? `${config.endpoint}${editing.id}/` : config.endpoint, {
         method: editing ? "PATCH" : "POST", body: JSON.stringify(payload),
       });
-      setFormOpen(false); setNotice(`${config.singular[0].toUpperCase()}${config.singular.slice(1)} ${editing ? "updated" : "created"}.`);
+      // 5. Passengers for cars that were just added to the outing.
+      for (const [id, vehicleId] of later) {
+        const body = { outing_vehicle: ovFor.get(vehicleId) };
+        if (seated.has(id)) await step(nameOf(id), () => apiRequest(`/assignments/passenger/${seated.get(id)}/`, { method: "PATCH", body: JSON.stringify(body) }));
+        else await step(nameOf(id), () => apiRequest("/assignments/passenger/", { method: "POST", body: JSON.stringify({ ...body, employee: id }) }));
+      }
+      const seatNote = seatChanges.length ? ` ${seatChanges.length} seat change${seatChanges.length === 1 ? "" : "s"} saved.` : "";
+      if (!editing && needsEmployees && saved?.id) {
+        // New outing: stay in the form so the admin can tick who is coming and seat them.
+        await loadItems();
+        beginEdit(config.map(saved));
+        setNotice("Outing created. Now tick who is coming, and put them in cars.");
+        return;
+      }
+      setFormOpen(false); setNotice(`${config.singular[0].toUpperCase()}${config.singular.slice(1)} ${editing ? "updated" : "created"}.${seatNote}`);
       await loadItems();
-    } catch (requestError) { setError(requestError.message || "Please review the form and try again."); }
+    } catch (requestError) {
+      setError(requestError.message || "Please review the form and try again.");
+      if (needsEmployees && editing) loadSeating(editing, true).catch(() => {}); // show what did get saved, keep the admin's choices
+    }
     finally { setSaving(false); }
   }
 
@@ -217,12 +497,12 @@ export default function AdminResourcePage() {
     <div className="admin-page-heading"><div><span className="eyebrow">DIRECTORY</span><h1>{config.title}</h1><p>Manage your company {config.title.toLowerCase()} and their details.</p></div>
       <button className="admin-primary-link" onClick={beginCreate}>+ Add {config.singular}</button></div>
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
-    {error && <div className="notice notice-error admin-error" role="alert">{error}</div>}
+    {error && !formOpen && <div className="notice notice-error admin-error" role="alert">{error}</div>}
     {formOpen && <section className="admin-panel admin-form-panel">
       <div className="admin-panel-head"><div><span className="eyebrow">{editing ? "UPDATE DETAILS" : "NEW RECORD"}</span><h2>{formTitle}</h2></div>
         <button className="panel-close" onClick={() => setFormOpen(false)} aria-label="Close form">×</button></div>
       <form className="resource-form" onSubmit={save}>
-        {config.fields.filter((field) => !field.hidden).map((field) => { if (field.type === "place") return <PlaceField key={field.name} field={field} values={values} setValues={setValues} />; const Wrapper = field.type === "select" ? "div" : "label"; return <Wrapper className={`resource-field${field.full ? " field-full" : ""}`} key={field.name}>
+        {config.fields.filter((field) => !field.hidden).map((field) => { if (field.type === "photo") return <PhotoField key={field.name} field={field} values={values} setValues={setValues} />; if (field.type === "place") return <PlaceField key={field.name} field={field} values={values} setValues={setValues} />; if (field.type === "attendees") return <AttendeesField key={field.name} field={field} values={values} setValues={setValues} employees={employees} editing={editing} seating={seating} plan={plan} setPlan={setPlan} />; const Wrapper = field.type === "select" ? "div" : "label"; return <Wrapper className={`resource-field${field.full ? " field-full" : ""}`} key={field.name}>
           {field.type === "checkbox" ? <span className="checkbox-label"><input type="checkbox" checked={Boolean(values[field.name])}
             onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.checked }))} />{field.label}</span> : <>
             <span>{field.label}{(field.required || (!editing && field.requiredOnCreate)) && <b> *</b>}</span>
@@ -231,10 +511,11 @@ export default function AdminResourcePage() {
               options={field.options.map((option) => ({ value: option, label: option[0].toUpperCase() + option.slice(1).replaceAll("_", " ") }))} />
               : field.type === "textarea" ? <textarea rows="3" value={values[field.name] || ""}
                 onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} />
-                : <input type={field.type || "text"} min={field.min} required={field.required || (!editing && field.requiredOnCreate)}
+                : <input type={field.type || "text"} min={field.min} placeholder={field.placeholder} required={field.required || (!editing && field.requiredOnCreate)}
                   value={values[field.name] ?? ""} onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))} />}
           </>}
         </Wrapper>; })}
+        {error && <div className="notice notice-error form-save-error" role="alert">{error}</div>}
         <div className="resource-form-actions"><button type="button" className="secondary-button" onClick={() => setFormOpen(false)}>Cancel</button>
           <button className="admin-primary-link" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : `Create ${config.singular}`}</button></div>
       </form>

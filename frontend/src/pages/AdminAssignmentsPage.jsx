@@ -116,7 +116,11 @@ export default function AdminAssignmentsPage() {
     .filter((car) => (car.is_active && !otherAssignments.some((row) => row.vehicle === car.id)) || String(car.id) === editor?.carId)
     .map((car) => ({ value: car.id, label: car.name || car.registration_number, hint: `${car.seat_capacity} seats` }));
   const employeeHint = (employee) => [employee.employee_id, employee.department].filter(Boolean).join(" · ");
+  // Only people ticked as coming to this outing (everyone, if the list hasn't been filled in).
+  const comingIds = new Set((selectedOuting?.attendees || []).map(String));
+  const isComing = (employee) => !comingIds.size || comingIds.has(String(employee.id));
   const driverOptions = employees
+    .filter((employee) => String(employee.id) === editor?.driverId || isComing(employee))
     .filter((employee) => (employee.is_active || String(employee.id) === editor?.driverId)
       && !busyDriverIds.has(String(employee.id)) && !busyPassengerIds.has(String(employee.id))
       && !editor?.rows.some((row) => row.employee === String(employee.id)))
@@ -125,7 +129,7 @@ export default function AdminAssignmentsPage() {
     .filter((employee) => {
       const id = String(employee.id);
       const current = editor.rows[rowIndex].employee === id;
-      return current || (employee.is_active && id !== editor.driverId && !busyDriverIds.has(id) && !busyPassengerIds.has(id)
+      return current || (employee.is_active && isComing(employee) && id !== editor.driverId && !busyDriverIds.has(id) && !busyPassengerIds.has(id)
         && !editor.rows.some((row, index) => index !== rowIndex && row.employee === id));
     })
     .map((employee) => ({ value: employee.id, label: fullName(employee), hint: employeeHint(employee) }));
@@ -199,13 +203,13 @@ export default function AdminAssignmentsPage() {
 
   function validationMessage() {
     if (!editor.carId) return "Choose a car.";
-    if (!editor.driverId) return "Choose the employee who is driving this car.";
+    if (!editor.driverId) return "Choose the captain of this car.";
     const problems = [];
     editor.rows.forEach((row, index) => {
       if (!row.employee) problems.push(`choose an employee for passenger ${index + 1}`);
     });
     if (problems.length) return `Almost there: ${problems.join("; ")}.`;
-    if (editor.rows.length > capacity) return `This car has ${seatTotal} seats: the driver and ${capacity} passenger${capacity === 1 ? "" : "s"}.`;
+    if (editor.rows.length > capacity) return `This car has ${seatTotal} seats: the captain and ${capacity} passenger${capacity === 1 ? "" : "s"}.`;
     return "";
   }
 
@@ -222,13 +226,13 @@ export default function AdminAssignmentsPage() {
     setNotice("");
     try {
       const drivingEmployee = employeeById.get(Number(editor.driverId));
-      if (!drivingEmployee) throw new Error("Choose the employee who is driving this car.");
+      if (!drivingEmployee) throw new Error("Choose the captain of this car.");
       if (!drivingEmployee.is_driver) {
         await apiRequest(`/employees/${drivingEmployee.id}/`, { method: "PATCH", body: JSON.stringify({ is_driver: true }) });
       }
       const currentDrivers = await apiRequest("/drivers/");
       const linkedDriver = currentDrivers.find((driver) => driver.email?.toLowerCase() === drivingEmployee.email?.toLowerCase());
-      if (!linkedDriver) throw new Error("Driver access could not be enabled for the selected employee.");
+      if (!linkedDriver) throw new Error("Captain access could not be turned on for the selected employee.");
 
       let assignment = carAssignments.find((row) => row.id === editor.assignmentId);
       if (!assignment) {
@@ -270,8 +274,8 @@ export default function AdminAssignmentsPage() {
 
       const carName = carById.get(Number(editor.carId))?.name || "Car";
       setNotice(editor.assignmentId
-        ? `${carName} updated: ${fullName(drivingEmployee)} driving, ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`
-        : `${carName} assigned with ${fullName(drivingEmployee)} driving and ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`);
+        ? `${carName} updated: ${fullName(drivingEmployee)} as captain, ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`
+        : `${carName} assigned with ${fullName(drivingEmployee)} as captain and ${editor.rows.length} passenger${editor.rows.length === 1 ? "" : "s"}.`);
       closePanel();
       await loadData();
     } catch (requestError) {
@@ -319,20 +323,20 @@ export default function AdminAssignmentsPage() {
           <span className="car-editor-kicker">{editing ? "You are editing" : "New car for"} · {selectedOuting?.name}</span>
           <h3>{editing ? carLabel : "Assign a car"}</h3>
           <p>{editing
-            ? "Change the car or driver, add or remove passengers, or set their pickup points. Nothing is saved until you press Save changes."
-            : "Choose a car and who drives it, then add the passengers and their pickup points."}</p>
+            ? "Change the car or captain, add or remove passengers, or set their pickup points. Nothing is saved until you press Save changes."
+            : "Choose a car and its captain, then add the passengers and their pickup points."}</p>
         </div>
         <button type="button" className="panel-close" onClick={closeEditor} aria-label="Close car editor" title="Close without saving">×</button>
       </div>
-      <div className="car-editor-section"><span className="car-editor-step">1</span><strong>Car and driver</strong></div>
+      <div className="car-editor-section"><span className="car-editor-step">1</span><strong>Car and captain</strong></div>
       <div className="car-editor-grid">
         <div className="field"><span>Car <b>*</b></span>
           <SearchSelect value={editor.carId} onChange={(value) => updateEditor({ carId: value })} options={carOptions} invalid={missing(editor.carId)}
             placeholder="Choose a car" searchPlaceholder="Search cars…" emptyText="No free cars for this outing" />
         </div>
-        <div className="field"><span>Driving this car <b>*</b></span>
+        <div className="field"><span>Captain of this car <b>*</b></span>
           <SearchSelect value={editor.driverId} onChange={(value) => updateEditor({ driverId: value })} options={driverOptions} invalid={missing(editor.driverId)}
-            placeholder="Choose the driving employee" searchPlaceholder="Search by name or ID…" emptyText="No available employees" />
+            placeholder="Choose the captain" searchPlaceholder="Search by name or ID…" emptyText="No available employees" />
         </div>
       </div>
 
@@ -341,7 +345,7 @@ export default function AdminAssignmentsPage() {
           <div className="car-editor-section"><span className="car-editor-step">2</span><strong>Passengers and pickup points</strong></div>
           <span className={`seat-pill${seatsUsed >= capacity ? " seat-pill-full" : ""}`}>{seatsUsed + 1} / {seatTotal} seats</span>
         </div>
-        {!editor.rows.length && <p className="passenger-empty">No passengers yet. You can save the car and driver alone, or add passengers.</p>}
+        {!editor.rows.length && <p className="passenger-empty">No passengers yet. You can save the car and captain alone, or add passengers.</p>}
         {editor.rows.map((row, index) => {
           const pinned = row.pickup_latitude != null;
           // On phones a saved passenger shows as one summary line; new or incomplete ones start open.
@@ -410,7 +414,7 @@ export default function AdminAssignmentsPage() {
   }
 
   return <div className="admin-page">
-    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Assignments</h1><p>Assign cars, drivers and passengers with their pickup points for each outing.</p></div>
+    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Assignments</h1><p>Assign cars, captains and passengers with their pickup points for each outing.</p></div>
       <div className="heading-actions">
         <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button>
         {!panelOpen && <button className="admin-primary-link" onClick={openPanel} disabled={loading || !outings.length}>+ Assign car</button>}
@@ -444,6 +448,8 @@ export default function AdminAssignmentsPage() {
                 <div><small>Date</small><strong>{selectedOuting.date}</strong></div>
                 <span className={`admin-status admin-status-${selectedOuting.status}`}>{selectedOuting.status}</span>
               </div>
+              <p className="coming-note">{comingIds.size ? <>Only the <b>{comingIds.size} people coming</b> to this outing are offered.</> : "Everyone is offered: no one has been ticked as coming yet."}{" "}
+                <a href="/admin/outings">Change who is coming</a></p>
               {outingClosed && <p className="passenger-empty">This outing is {selectedOuting.status}; assignments can no longer be changed.</p>}
               {!outingClosed && (editor ? renderEditor() : <button type="button" className="add-car-button" onClick={startNewCar}
                 disabled={!cars.some((car) => car.is_active && !outingAssignments.some((row) => row.vehicle === car.id))}>
@@ -481,7 +487,7 @@ export default function AdminAssignmentsPage() {
             return <tbody key={assignment.id} className="at-group">
               <tr className="at-driver-row">
                 {groupCells}
-                <td className="at-employee"><strong>{driverNameOf(assignment)}<span className="at-driver-tag">Driver</span></strong>{driverId && <small>{driverId}</small>}</td>
+                <td className="at-employee"><strong>{driverNameOf(assignment)}<span className="at-driver-tag">Captain</span></strong>{driverId && <small>{driverId}</small>}</td>
                 <td className="at-pickup">{!list.length && <span className="at-none">No passengers yet</span>}</td>
                 <td className="at-time" />
                 {actionCell}
@@ -538,7 +544,7 @@ export default function AdminAssignmentsPage() {
                     <li className="ab-driver-item">
                       <span className="ab-avatar ab-avatar-driver" aria-hidden="true">{driverNameOf(assignment).split(" ").map((part) => part[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "?"}</span>
                       <div className="ab-person">
-                        <div className="ab-name"><strong>{driverNameOf(assignment)}</strong>{driverId && <small>{driverId}</small>}<span className="at-driver-tag">Driver</span></div>
+                        <div className="ab-name"><strong>{driverNameOf(assignment)}</strong>{driverId && <small>{driverId}</small>}<span className="at-driver-tag">Captain</span></div>
                         {!list.length && <span className="ab-pickup ab-pickup-none">No passengers yet. Use Edit to add employees.</span>}
                       </div>
                     </li>

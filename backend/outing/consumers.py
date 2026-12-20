@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 
+from django.db.models import Q
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.core.serializers.json import DjangoJSONEncoder
@@ -67,12 +68,11 @@ class OutingLocationConsumer(AsyncJsonWebsocketConsumer):
         assignments = OutingVehicle.objects.filter(outing_id=outing_id, outing__is_deleted=False)
         if role == "admin":
             pass
-        elif role == "driver":
-            assignments = assignments.filter(driver__user_id=user_id, driver__is_active=True)
-        elif role == "employee":
+        elif role in ("driver", "employee"):
+            # Cars this person is captain of, or rides in.
             assignments = assignments.filter(
-                passengers__employee__user_id=user_id,
-                passengers__employee__is_active=True,
+                Q(driver__user_id=user_id, driver__is_active=True)
+                | Q(passengers__employee__user_id=user_id, passengers__employee__is_active=True)
             )
         else:
             return False, []

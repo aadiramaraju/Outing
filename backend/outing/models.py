@@ -50,6 +50,10 @@ class Driver(models.Model):
 class Vehicle(models.Model):
     registration_number = models.CharField(max_length=24, unique=True)
     name = models.CharField(max_length=80, blank=True)
+    plate_number = models.CharField(max_length=20, blank=True, default="")  # car number, e.g. TS 09 AB 1234 (optional)
+    # Small JPEG as a data URL (the browser shrinks it first). Kept in the database because the
+    # hosting forgets uploaded files on every deploy.
+    photo = models.TextField(blank=True, default="")
     vehicle_type = models.CharField(max_length=60)
     seat_capacity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     is_active = models.BooleanField(default=True)
@@ -77,6 +81,8 @@ class Outing(models.Model):
     destination = models.CharField(max_length=255, blank=True)
     destination_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     destination_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    # Employees going on this outing. Empty = not filled in yet, so anyone can be put in a car.
+    attendees = models.ManyToManyField("Employee", blank=True, related_name="outings_attending")
     departure_location = models.CharField(max_length=255, blank=True)
     departure_time = models.DateTimeField(null=True, blank=True)
     expected_return_time = models.DateTimeField(null=True, blank=True)
@@ -100,13 +106,13 @@ class OutingVehicle(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["outing", "vehicle"], name="unique_vehicle_per_outing"),
-            models.UniqueConstraint(fields=["outing", "driver"], name="unique_driver_per_outing"),
+            # One car per captain on an outing is checked in the API (not the database), so two captains can trade cars in one step.
         ]
 
     def clean(self):
         super().clean()
         if self.pk and self.passengers.count() > self.vehicle.passenger_seats:
-            raise ValidationError("This vehicle already has more passengers than its free seats (the driver takes one seat).")
+            raise ValidationError("This vehicle already has more passengers than its free seats (the captain takes one seat).")
 
 
 class PassengerAssignment(models.Model):

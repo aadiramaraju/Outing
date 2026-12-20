@@ -18,7 +18,16 @@ class IsAdmin(HasRole):
 
 
 class IsDriver(HasRole):
+    """Captain actions. Any active employee can be a captain: access comes from having a captain profile,
+    and each view still only touches cars where this user is the captain."""
     required_role = "driver"
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated and user.is_active):
+            return False
+        profile = getattr(user, "driver_profile", None)
+        return user.role == "driver" or bool(profile and profile.is_active)
 
 
 class IsEmployee(HasRole):

@@ -72,7 +72,10 @@ export default function AdminOutingPreviewPage() {
   };
   const driverNameOf = (assignment) => fullName(driverEmployeeOf(assignment) || driverById.get(assignment.driver));
   const driverIds = new Set(outingCars.map((row) => String(driverEmployeeOf(row)?.id ?? "")));
-  const unassignedEmployees = employees.filter((employee) => employee.is_active
+  // Only people ticked as coming to this outing (everyone, if the list hasn't been filled in).
+  const comingIds = new Set((outing?.attendees || []).map(String));
+  const isComing = (employee) => !comingIds.size || comingIds.has(String(employee.id));
+  const unassignedEmployees = employees.filter((employee) => employee.is_active && isComing(employee)
     && !driverIds.has(String(employee.id)) && !passengerByEmployee.has(String(employee.id)));
   const freeCars = cars.filter((car) => car.is_active && !outingCars.some((row) => row.vehicle === car.id));
   const totalSeats = outingCars.reduce((sum, row) => sum + capacityOf(row), 0);
@@ -92,6 +95,7 @@ export default function AdminOutingPreviewPage() {
     if (!editor) return passengersOf(assignment.id).length;
     const kept = passengersOf(assignment.id).filter((row) => {
       const id = String(row.employee);
+      if (captainChanged && id === editor.driverId) return false; // becomes captain of the edited car
       return !editorSelected.has(id) || targetOf(id) === assignment.id;
     }).length;
     const incoming = Object.entries(editorMoves).filter(([id, target]) => target === assignment.id
@@ -106,7 +110,7 @@ export default function AdminOutingPreviewPage() {
       .filter((employee) => {
         const id = String(employee.id);
         if (editorSelected.has(id)) return true;
-        if (!employee.is_active || driverIds.has(id) || id === editor.driverId) return false;
+        if (!employee.is_active || !isComing(employee) || driverIds.has(id) || id === editor.driverId) return false;
         // A new car takes only employees who are not in any car yet.
         if (!editor.assignmentId && passengerByEmployee.has(id)) return false;
         return true;
@@ -128,9 +132,11 @@ export default function AdminOutingPreviewPage() {
   }
 
   function startEdit(assignment) {
+    const captain = String(driverEmployeeOf(assignment)?.id ?? "");
     setEditor({
-      assignmentId: assignment.id, carId: String(assignment.vehicle), driverId: String(driverEmployeeOf(assignment)?.id ?? ""),
+      assignmentId: assignment.id, carId: String(assignment.vehicle), driverId: captain, originalCaptain: captain,
       selected: passengersOf(assignment.id).map((row) => String(row.employee)), moves: {},
+      removedCaptain: false, addedOldCaptain: false, swapWith: null,
     });
     setNotice("");
     setError("");
@@ -153,10 +159,53 @@ export default function AdminOutingPreviewPage() {
     return { ...current, moves };
   });
 
+  // Change the captain of the car being edited. The new captain leaves their passenger seat; the old captain
+  // becomes a passenger here (the admin can then move or remove them), or, when the new captain is the
+  // captain of another car, the two captains trade cars.
+  const captainCarOf = (id) => outingCars.find((row) => row.id !== editor?.assignmentId && String(driverEmployeeOf(row)?.id ?? "") === id);
+  function setCaptain(nextId) {
+    setEditor((current) => {
+      const old = current.originalCaptain;
+      let selected = [...current.selected];
+      const moves = { ...current.moves };
+      // undo the previous choice
+      if (current.removedCaptain && current.driverId) selected.push(current.driverId);
+      if (current.addedOldCaptain) { selected = selected.filter((id) => id !== old); delete moves[old]; }
+      const next = { ...current, driverId: nextId, removedCaptain: false, addedOldCaptain: false, swapWith: null };
+      if (nextId && nextId !== old) {
+        if (selected.includes(nextId)) { selected = selected.filter((id) => id !== nextId); next.removedCaptain = true; }
+        const swap = captainCarOf(nextId);
+        if (swap) next.swapWith = swap.id;
+        else if (old && !selected.includes(old)) { selected.push(old); next.addedOldCaptain = true; }
+      }
+      return { ...next, selected, moves };
+    });
+  }
+  const captainChanged = Boolean(editor?.assignmentId && editor.driverId && editor.driverId !== editor.originalCaptain);
+  // Who can be captain of the car being edited, with where they are now.
+  function captainOptions(assignment) {
+    const old = editor.originalCaptain;
+    const here = new Set(passengersOf(assignment.id).map((row) => String(row.employee)));
+    const rank = { now: 0, here: 1, other: 2, swap: 3, free: 4 };
+    return employees
+      .filter((employee) => String(employee.id) === old || (employee.is_active && isComing(employee)))
+      .map((employee) => {
+        const id = String(employee.id);
+        const swap = captainCarOf(id);
+        const seat = passengerByEmployee.get(id);
+        const kind = id === old ? "now" : here.has(id) ? "here" : swap ? "swap" : seat ? "other" : "free";
+        const hint = { now: "Captain now", here: "Passenger in this car", swap: `Captain of ${carName(swap?.id)} · swap captains`,
+          other: `Passenger in ${carName(seat?.outing_vehicle)}`, free: "Not in a car" }[kind];
+        return { value: id, label: fullName(employee), hint: [employee.employee_id, hint].filter(Boolean).join(" · "), kind };
+      })
+      .sort((x, y) => rank[x.kind] - rank[y.kind] || x.label.localeCompare(y.label))
+      .map(({ kind, ...option }) => option);
+  }
+
   const original = editor?.assignmentId ? passengersOf(editor.assignmentId).map((row) => String(row.employee)) : [];
   const hasChanges = editor && (!editor.assignmentId
     || editor.selected.length !== original.length || editor.selected.some((id) => !original.includes(id))
-    || Object.keys(editor.moves).length > 0);
+    || Object.keys(editor.moves).length > 0 || captainChanged);
   const canSave = editor && !saving && editor.carId && (editor.carId !== NEW_CAR || editor.newCarName?.trim()) && editor.driverId && staying.length <= editorCapacity && hasChanges;
 
   async function saveEditor() {
@@ -182,16 +231,25 @@ export default function AdminOutingPreviewPage() {
         }
         const currentDrivers = await apiRequest("/drivers/");
         const driver = currentDrivers.find((row) => row.email?.toLowerCase() === employee.email?.toLowerCase());
-        if (!driver) throw new Error("Driver access could not be enabled for the selected employee.");
+        if (!driver) throw new Error("Captain access could not be turned on for the selected employee.");
         const created = await apiRequest("/assignments/vehicle/", {
           method: "POST", body: JSON.stringify({ outing: Number(outingId), vehicle: carId, driver: driver.id }),
         });
         assignmentId = created.id;
       }
+      let captainNote = "";
+      if (captainChanged) {
+        // One step on the server: the new captain leaves their seat; trading captains is allowed.
+        const cars = { [editor.assignmentId]: Number(editor.driverId) };
+        if (editor.swapWith) cars[editor.swapWith] = Number(editor.originalCaptain);
+        await apiRequest(`/outings/${outingId}/captains/`, { method: "POST", body: JSON.stringify({ cars }) });
+        captainNote = `${fullName(employeeById.get(Number(editor.driverId)))} is now captain${editor.swapWith ? `, ${fullName(employeeById.get(Number(editor.originalCaptain)))} is captain of ${carName(editor.swapWith)}` : ""}`;
+      }
       const selected = new Set(editor.selected);
       let removed = 0; let moved = 0; let added = 0; let sent = 0;
       // 1. free seats: take out passengers who were unticked
       for (const row of editor.assignmentId ? passengersOf(editor.assignmentId) : []) {
+        if (captainChanged && String(row.employee) === editor.driverId) continue; // the server already freed this seat
         if (!selected.has(String(row.employee))) {
           await apiRequest(`/assignments/passenger/${row.id}/`, { method: "DELETE" });
           removed += 1;
@@ -228,10 +286,10 @@ export default function AdminOutingPreviewPage() {
         }
       }
       const name = newCarName || carById.get(carId)?.name || "Car";
-      const parts = [added && `${added} added`, moved && `${moved} moved in`, sent && `${sent} moved to another car`, removed && `${removed} removed`].filter(Boolean);
+      const parts = [captainNote, added && `${added} added`, moved && `${moved} moved in`, sent && `${sent} moved to another car`, removed && `${removed} removed`].filter(Boolean);
       setNotice(editor.assignmentId
         ? `${name} updated${parts.length ? `: ${parts.join(", ")}` : ""}.`
-        : `${name} added with ${driverName} driving${staying.length ? ` and ${staying.length} passenger${staying.length === 1 ? "" : "s"}` : ""}.`);
+        : `${name} added with ${driverName} as captain${staying.length ? ` and ${staying.length} passenger${staying.length === 1 ? "" : "s"}` : ""}.`);
       setEditor(null);
       await loadData();
     } catch (requestError) {
@@ -286,7 +344,7 @@ export default function AdminOutingPreviewPage() {
       return <button type="button" className="add-car-card" onClick={startNewCar} disabled={Boolean(editor)}>
         <span className="add-car-plus">+</span>
         <strong>Add car</strong>
-        <small>{freeCars.length ? "Choose a car or add a new one, then the driver and employees" : "All cars are on this outing. Add a new car by its name."}</small>
+        <small>{freeCars.length ? "Choose a car or add a new one, then the captain and employees" : "All cars are on this outing. Add a new car by its name."}</small>
       </button>;
     }
     const driverOptions = unassignedEmployees.filter((employee) => !editorSelected.has(String(employee.id)))
@@ -303,7 +361,7 @@ export default function AdminOutingPreviewPage() {
           <input className="new-car-input" value={editor.newCarName} autoFocus maxLength={80} placeholder="e.g. Swift, Innova, Kiran's car"
             onChange={(event) => setEditor((current) => ({ ...current, newCarName: event.target.value }))} />
           <small className="picker-note">Saved in Cars with 5 seats, like adding a car there.</small></label>}
-        <div className="field"><span>Driving the vehicle</span>
+        <div className="field"><span>Captain of the car</span>
           <SearchSelect value={editor.driverId} onChange={(value) => setEditor((current) => ({ ...current, driverId: value }))}
             options={driverOptions} placeholder="Choose an employee" searchPlaceholder="Search by name or ID…" emptyText="No free employees" /></div>
         {renderPassengerPicker()}
@@ -337,16 +395,28 @@ export default function AdminOutingPreviewPage() {
         <div className="car-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M5 16V11.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.6" r="1" fill="currentColor" /><circle cx="16" cy="13.6" r="1" fill="currentColor" /></svg>
         </div>
-        <div className="preview-card-title"><h3>{car?.name || "Car"}</h3><small>{capacity + 1} seats · driver + {capacity}</small></div>
+        <div className="preview-card-title"><h3>{car?.name || "Car"}</h3><small>{capacity + 1} seats · captain + {capacity}</small></div>
         <span className={`seat-pill${count > capacity ? " seat-pill-full" : count === capacity ? " seat-pill-done" : ""}`}>{count + 1} / {capacity + 1}</span>
       </header>
       <div className="seat-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, ((count + 1) / (capacity + 1)) * 100)}%` }} /></div>
 
-      <div className="driver-row">
+      {editing ? <div className="driver-row driver-row-edit">
+        <span className="avatar avatar-driver">{initials(fullName(employeeById.get(Number(editor.driverId))) || driverName)}</span>
+        <div className="captain-pick"><small>Captain</small>
+          <SearchSelect value={editor.driverId} onChange={(value) => setCaptain(String(value))} ariaLabel="Captain of this car"
+            options={captainOptions(assignment)} placeholder="Choose the captain" searchPlaceholder="Search by name or ID…" emptyText="No one available" />
+          {captainChanged && <em className="captain-change-note">{editor.swapWith
+            ? `Swap: ${fullName(employeeById.get(Number(editor.originalCaptain)))} becomes captain of ${carName(editor.swapWith)}.`
+            : `${fullName(employeeById.get(Number(editor.originalCaptain)))} becomes a passenger below. Move or remove them there.`}</em>}
+        </div>
+        <span className="role-tag">CAPTAIN</span>
+      </div> : <div className={`driver-row${editor?.swapWith === assignment.id ? " is-swapping" : ""}`}>
         <span className="avatar avatar-driver">{initials(driverName)}</span>
-        <div><strong>{driverName}</strong><small>Driving{driverEmployeeOf(assignment)?.employee_id ? ` · ${driverEmployeeOf(assignment).employee_id}` : ""}</small></div>
-        <span className="role-tag">DRIVER</span>
-      </div>
+        <div><strong>{driverName}</strong><small>{editor?.swapWith === assignment.id
+          ? `Swapping: ${fullName(employeeById.get(Number(editor.originalCaptain)))} becomes captain here`
+          : `Captain${driverEmployeeOf(assignment)?.employee_id ? ` · ${driverEmployeeOf(assignment).employee_id}` : ""}`}</small></div>
+        <span className="role-tag">CAPTAIN</span>
+      </div>}
 
       {editing && <div className="add-car-fields edit-picker">{renderPassengerPicker()}</div>}
 
@@ -354,7 +424,8 @@ export default function AdminOutingPreviewPage() {
         {!rows.length && !incoming.length && <li className={`passenger-none${editing ? "" : " passenger-none-overlay"}`}>{editing ? "No passengers selected" : "No passengers yet"}</li>}
         {rows.map(({ id, employee, passenger }) => {
           const name = fullName(employee);
-          const target = editing ? targetOf(id) : editor && editorSelected.has(id) ? targetOf(id) : assignment.id;
+          const toCaptain = !editing && captainChanged && id === editor.driverId;
+          const target = toCaptain ? editor.assignmentId : editing ? targetOf(id) : editor && editorSelected.has(id) ? targetOf(id) : assignment.id;
           const movingOut = target !== assignment.id;
           const leaving = !editing && movingOut;
           const arriving = editing && !movingOut && passenger?.outing_vehicle !== assignment.id;
@@ -364,9 +435,10 @@ export default function AdminOutingPreviewPage() {
             <div className="passenger-info">
               <strong>{name}</strong>
               <small>{[employee?.employee_id, passenger?.pickup_address, formatTime(passenger?.pickup_time)].filter(Boolean).join(" · ")}</small>
-              {leaving && <em>Moving to {editor.assignmentId === target ? carById.get(Number(editor.carId))?.name || "the edited car" : goingTo}</em>}
+              {toCaptain ? <em>Becomes captain of {carName(editor.assignmentId)}</em>
+                : leaving && <em>Moving to {editor.assignmentId === target ? carById.get(Number(editor.carId))?.name || "the edited car" : goingTo}</em>}
               {editing && movingOut && <em>Moving to {goingTo}</em>}
-              {arriving && <em>{passenger ? `Moving from ${carName(passenger.outing_vehicle)}` : "New passenger"}</em>}
+              {arriving && <em>{passenger ? `Moving from ${carName(passenger.outing_vehicle)}` : id === editor.originalCaptain ? "Was captain · now a passenger" : "New passenger"}</em>}
             </div>
             {editing && <div className="passenger-edit">
               {otherCars.length > 0 && <SearchSelect value={target} onChange={(value) => setMove(id, value)} ariaLabel={`Car for ${name}`}
@@ -409,7 +481,7 @@ export default function AdminOutingPreviewPage() {
   }
 
   return <div className="admin-page">
-    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Outing preview</h1><p>See every car for an outing with its driver and passengers. Edit a car to move passengers to another car or add several employees at once.</p></div>
+    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Outing preview</h1><p>See every car for an outing with its captain and passengers. Edit a car to move passengers to another car or add several employees at once.</p></div>
       <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button></div>
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     {error && <div className="notice notice-error admin-error" role="alert">{error}</div>}
@@ -424,17 +496,19 @@ export default function AdminOutingPreviewPage() {
         {(outing.departure_location || outing.destination) && <div><small>Route</small><strong>{[outing.departure_location, outing.destination].filter(Boolean).join(" → ")}</strong></div>}
         <div><small>Cars</small><strong>{outingCars.length}</strong></div>
         <div><small>People</small><strong>{outingPassengers.length + outingCars.length} <span>/ {totalSeats + outingCars.length} seats</span></strong></div>
+        <div><small>Coming</small><strong>{comingIds.size || "Not set"}</strong></div>
         <span className={`admin-status admin-status-${outing.status}`}>{outing.status}</span>
       </div>}
+      {outing && !comingIds.size && <p className="coming-note">No one is ticked as coming yet, so everyone is offered. <a href="/admin/outings">Tick who is coming</a></p>}
     </section>
 
-    {!outing ? <div className="preview-empty"><div className="preview-empty-icon">🚗</div><strong>Choose an outing above</strong><span>Each car will appear as a card with its driver and passengers.</span></div>
+    {!outing ? <div className="preview-empty"><div className="preview-empty-icon">🚗</div><strong>Choose an outing above</strong><span>Each car will appear as a card with its captain and passengers.</span></div>
       : <>
           {closed && <p className="preview-locked">This outing is {outing.status}, so cars can't be edited.</p>}
           {!outingCars.length && closed && <div className="preview-empty"><strong>No cars were assigned to this outing</strong></div>}
           {(outingCars.length > 0 || !closed) && <div className="preview-grid">{outingCars.map(renderCard)}{!closed && renderAddCard()}</div>}
           {unassignedEmployees.length > 0 && !closed && <section className="admin-panel unassigned-panel">
-            <div className="admin-panel-head"><div><span className="eyebrow">{unassignedEmployees.length} NOT IN ANY CAR</span><h2>Unassigned employees</h2></div></div>
+            <div className="admin-panel-head"><div><span className="eyebrow">{unassignedEmployees.length} NOT IN ANY CAR</span><h2>{comingIds.size ? "Coming, but not in a car yet" : "Unassigned employees"}</h2></div></div>
             <div className="unassigned-chips">{unassignedEmployees.map((employee) => <span key={employee.id} className="chip">{fullName(employee)}<small>{employee.employee_id}</small></span>)}</div>
           </section>}
         </>}

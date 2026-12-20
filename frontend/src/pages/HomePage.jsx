@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { apiRequest } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 
-const roleNames = { admin: "Administrator", driver: "Driver", employee: "Employee" };
+const roleNames = { admin: "Administrator", driver: "Captain", employee: "Employee" };
 
 export default function HomePage() {
   const { user, signOut } = useAuth();
@@ -60,7 +60,7 @@ export default function HomePage() {
               <div className="trip-route"><span className="route-small-dot" /><div><small>DESTINATION</small><strong>{trip.outing.destination}</strong></div></div>
               <div className="trip-details">
                 <div><small>CAR</small><strong>{trip.vehicle.name}</strong></div>
-                <div><small>DRIVER</small><strong>{trip.driver.name}</strong></div>
+                <div><small>CAPTAIN</small><strong>{trip.driver.name}</strong></div>
                 <div><small>DEPARTURE</small><strong>{new Date(trip.outing.departure_time).toLocaleString()}</strong></div>
               </div>
               {trip.passengers.length > 0 && <div className="passenger-line"><span>TRAVELLING WITH</span>{trip.passengers.map((passenger) => passenger.name).join(", ")}</div>}

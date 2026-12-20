@@ -151,7 +151,7 @@ export async function addressAt([lat, lng]) {
  * onPick receives { latitude, longitude, address } or null to remove the pin.
  */
 export default function PickupMapPicker({ initial, title = "Pick the pickup point", pinHint = "Tap the map to drop the pickup pin",
-  addressLabel = "Address shown to the employee and driver", addressPlaceholder = "Gate, building, landmark", onPick, onClose }) {
+  addressLabel = "Address shown to the employee and captain", addressPlaceholder = "Gate, building, landmark", onPick, onClose }) {
   const start = initial?.latitude != null && initial?.longitude != null ? [Number(initial.latitude), Number(initial.longitude)] : null;
   const [point, setPoint] = useState(start);
   const [center, setCenter] = useState(start || FALLBACK_CENTER);

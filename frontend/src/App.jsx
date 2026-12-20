@@ -35,10 +35,10 @@ export default function App() {
         <Route path="/admin/my-ride" element={<EmployeeDashboard />} />
         <Route path="/admin/my-ride/map" element={<LiveMapPage />} />
       </Route>
-      <Route element={<ProtectedRoute roles={["driver"]} />}>
+      <Route element={<ProtectedRoute roles={["driver", "employee", "admin"]} />}>
         <Route path="/driver" element={<DriverDashboard />} />
       </Route>
-      <Route element={<ProtectedRoute roles={["employee"]} />}>
+      <Route element={<ProtectedRoute roles={["employee", "driver"]} />}>
         <Route path="/employee" element={<EmployeeDashboard />} />
         <Route path="/employee/map" element={<LiveMapPage />} />
       </Route>

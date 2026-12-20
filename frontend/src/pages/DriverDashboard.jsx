@@ -55,13 +55,16 @@ export default function DriverDashboard() {
   const latestPositionRef = useRef(null);
   const sendingRef = useRef(false);
   const autoStartAttemptedRef = useRef(false);
+  const [hasRides, setHasRides] = useState(false); // also a passenger on another outing
 
   const loadTrips = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     setPageError("");
     try {
       const result = await apiRequest("/assignments/my-outing/");
-      setTrips(result);
+      // Only the cars this person is captain of (they may ride in another car as a passenger).
+      setTrips(result.filter((trip) => (trip.my_role || "captain") === "captain"));
+      setHasRides(result.some((trip) => trip.my_role === "passenger"));
     } catch (error) {
       setPageError(error.message);
     } finally {
@@ -222,7 +225,7 @@ export default function DriverDashboard() {
   }
 
   useEffect(() => {
-    if (loading || autoStartAttemptedRef.current || user?.role !== "driver" || sessionStorage.getItem(MANUAL_OFF_KEY)) return;
+    if (loading || autoStartAttemptedRef.current || sessionStorage.getItem(MANUAL_OFF_KEY)) return;
     const activeTrips = trips.filter((trip) => trip.trip_status === "active");
     const today = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
@@ -305,12 +308,13 @@ export default function DriverDashboard() {
         <div className="topbar-user">
           <span className="avatar">{user.name?.slice(0, 1).toUpperCase()}</span>
           <span className="user-name">{user.name}</span>
+          {user.role === "admin" ? <Link className="text-button" to="/admin">Admin panel</Link> : hasRides && <Link className="text-button" to="/employee">My rides</Link>}
           <button className="text-button" onClick={handleSignOut}>Sign out</button>
         </div>
       </header>
 
       <section className="dashboard-wrap driver-wrap">
-        <h1 className="driver-page-title">Your trip details</h1>
+        <h1 className="driver-page-title">You are the captain</h1>
 
         {pageError && <div className="notice notice-error" role="alert">{pageError}</div>}
         {parkedNotice && <div className="notice driver-parked-notice" role="status">⏸ {parkedNotice}<button onClick={() => setParkedNotice("")} aria-label="Close">×</button></div>}
@@ -318,8 +322,8 @@ export default function DriverDashboard() {
 
         {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your assigned trips…</p></section>
           : trips.length === 0 ? <section className="empty-panel"><div className="empty-icon">↗︎</div>
-            <span className="eyebrow">NO TRIP ASSIGNED</span><h2>Your assigned trip will appear here.</h2>
-            <p>Once an outing and car are assigned to you, its schedule and passenger pickup instructions will appear here.</p></section>
+            <span className="eyebrow">NOT A CAPTAIN RIGHT NOW</span><h2>You are not the captain of any car.</h2>
+            <p>When the admin makes you captain of a car, it appears here with your passengers' pickups and the button to share live location.</p></section>
             : <div className="driver-trip-list">{trips.map((trip) => {
               const isSharing = sharingTrip === trip.outing_vehicle_id;
               const isActive = trip.trip_status === "active";

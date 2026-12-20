@@ -12,15 +12,16 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([apiRequest("/employees/"), apiRequest("/vehicles/"), apiRequest("/outings/"), apiRequest("/tracking/latest/")])
-      .then(([employees, vehicles, outingsResult, tracking]) => {
+    Promise.all([apiRequest("/employees/"), apiRequest("/vehicles/"), apiRequest("/outings/"), apiRequest("/tracking/latest/"), apiRequest("/assignments/vehicle/")])
+      .then(([employees, vehicles, outingsResult, tracking, cars]) => {
         if (!mounted) return;
         setStats({
           employees: employees.filter((item) => item.is_active).length,
           vehicles: vehicles.filter((item) => item.is_active).length,
           outings: outingsResult.length,
           activeOutings: outingsResult.filter((item) => item.status === "active").length,
-          activeDrivers: employees.filter((item) => item.is_active && item.is_driver).length,
+          // Captains: people set as captain of a car on an outing that hasn't finished.
+          activeDrivers: new Set(cars.filter((car) => outingsResult.some((outing) => outing.id === car.outing && !["completed", "cancelled"].includes(outing.status))).map((car) => car.driver)).size,
           sharing: tracking.filter((item) => item.status === "active" && item.location).length,
         });
         setOutings(outingsResult.slice(0, 5));
@@ -32,7 +33,7 @@ export default function AdminDashboard() {
   const cards = [
     ["Active employees", stats.employees, "♧", "#e9f5f0"], ["Cars", stats.vehicles, "▱", "#edf1fa"],
     ["Total outings", stats.outings, "↗︎", "#fff3e4"], ["Active outings", stats.activeOutings, "◷", "#f1edfa"],
-    ["Employees who drive", stats.activeDrivers, "◉", "#e8f2f8"], ["Sharing location", stats.sharing, "⌖", "#e5f5ed"],
+    ["Captains", stats.activeDrivers, "◉", "#e8f2f8"], ["Sharing location", stats.sharing, "⌖", "#e5f5ed"],
   ];
 
   return <div className="admin-page">

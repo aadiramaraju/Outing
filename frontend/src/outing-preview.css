@@ -153,3 +153,10 @@
 @media (max-width:600px){
   .seat-bar{height:4px;margin:0 8px 8px}
 }
+/* car editor: change the captain */
+.driver-row-edit{align-items:flex-start}
+.captain-pick{display:flex;flex:1;flex-direction:column;gap:5px;min-width:0}
+.captain-pick>small{color:#5f6c7b;font-size:11px;font-weight:700}
+.captain-change-note{color:#9a6a12;font-size:11.5px;font-style:normal;line-height:1.4}
+.driver-row.is-swapping{box-shadow:inset 0 0 0 2px #e2b765}
+.driver-row.is-swapping small{color:#9a6a12}

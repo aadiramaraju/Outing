@@ -92,9 +92,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _role(is_admin, is_driver):
-        if is_admin:
-            return User.Role.ADMIN
-        return User.Role.DRIVER if is_driver else User.Role.EMPLOYEE
+        # Captain is a job on a car, not a kind of account: everyone signs in as an employee (or admin).
+        return User.Role.ADMIN if is_admin else User.Role.EMPLOYEE
 
     def validate_employee_id(self, value):
         qs = User.objects.filter(username__iexact=value)
@@ -124,20 +123,19 @@ class EmployeeSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         user_data = validated_data.pop("user")
         is_admin = validated_data.pop("is_admin", False)
-        is_driver = validated_data.get("is_driver", False)
-        user = User(**user_data, username=validated_data["employee_id"], role=self._role(is_admin, is_driver))
+        validated_data["is_driver"] = True  # every employee can be made captain of a car
+        user = User(**user_data, username=validated_data["employee_id"], role=self._role(is_admin, True))
         user.set_unusable_password()
         user.save()
         employee = Employee.objects.create(user=user, **validated_data)
-        if is_driver:
-            Driver.objects.create(user=user, phone=employee.phone)
+        Driver.objects.create(user=user, phone=employee.phone, is_active=employee.is_active)
         return employee
 
     @transaction.atomic
     def update(self, instance, validated_data):
         user_data = validated_data.pop("user", {})
         is_admin = validated_data.pop("is_admin", instance.user.role == User.Role.ADMIN)
-        is_driver = validated_data.get("is_driver", instance.is_driver)
+        validated_data["is_driver"] = is_driver = True  # every employee can be made captain of a car
         for field, value in user_data.items():
             setattr(instance.user, field, value)
         instance.user.username = validated_data.get("employee_id", instance.employee_id)
@@ -154,10 +152,6 @@ class EmployeeSerializer(serializers.ModelSerializer):
             driver.phone = employee.phone
             driver.is_active = employee.is_active
             driver.save(update_fields=["phone", "is_active"])
-        elif not is_driver and driver is not None:
-            if driver.trip_assignments.exists():
-                raise serializers.ValidationError({"is_driver": "This employee is assigned as a driver. Reassign the outings before removing driver access."})
-            driver.delete()
         return employee
 
 
@@ -214,6 +208,24 @@ class VehicleSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ("registration_number", "vehicle_type", "seat_capacity", "created_at")
 
+    def validate_plate_number(self, value):
+        value = " ".join((value or "").upper().split())
+        if value:
+            clash = Vehicle.objects.filter(plate_number__iexact=value)
+            if self.instance:
+                clash = clash.exclude(pk=self.instance.pk)
+            if clash.exists():
+                raise serializers.ValidationError(f"Another car already has the number {value}.")
+        return value
+
+    def validate_photo(self, value):
+        value = value or ""
+        if value and not value.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")):
+            raise serializers.ValidationError("Choose a photo file (JPG or PNG).")
+        if len(value) > 700_000:
+            raise serializers.ValidationError("This photo is too large. Choose a smaller one.")
+        return value
+
     def create(self, validated_data):
         registration_number = f"CAR-{uuid.uuid4().hex[:12].upper()}"
         return Vehicle.objects.create(
@@ -227,8 +239,9 @@ class VehicleSerializer(serializers.ModelSerializer):
 class OutingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Outing
-        fields = ("id", "name", "date", "destination", "destination_latitude", "destination_longitude", "departure_location",
+        fields = ("id", "name", "date", "destination", "destination_latitude", "destination_longitude", "attendees", "departure_location",
                   "departure_time", "expected_return_time", "description", "status", "created_at", "updated_at")
+        extra_kwargs = {"attendees": {"required": False}}
         read_only_fields = ("created_at", "updated_at")
 
     def validate(self, attrs):
@@ -240,6 +253,17 @@ class OutingSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"destination_latitude": "Latitude must be between -90 and 90."})
         if lng is not None and not -180 <= lng <= 180:
             raise serializers.ValidationError({"destination_longitude": "Longitude must be between -180 and 180."})
+        if self.instance and "attendees" in attrs and attrs["attendees"]:
+            # Someone already in a car can't be marked as not coming; take them out of the car first.
+            keep = {employee.pk for employee in attrs["attendees"]}
+            in_car = PassengerAssignment.objects.filter(outing_vehicle__outing=self.instance).exclude(employee_id__in=keep) \
+                .select_related("employee__user", "outing_vehicle__vehicle")
+            driving = [ov for ov in self.instance.outing_vehicles.select_related("driver__user", "vehicle")
+                       if Employee.objects.filter(user__email__iexact=ov.driver.user.email).exclude(pk__in=keep).exists()]
+            names = [f"{p.employee.user.get_full_name() or p.employee.employee_id} (in {p.outing_vehicle.vehicle})" for p in in_car]
+            names += [f"{ov.driver.user.get_full_name() or ov.driver.user.username} (captain of {ov.vehicle})" for ov in driving]
+            if names:
+                raise serializers.ValidationError({"attendees": "Remove these people from their car first: " + ", ".join(names) + "."})
         departure = attrs.get("departure_time", getattr(self.instance, "departure_time", None))
         returned = attrs.get("expected_return_time", getattr(self.instance, "expected_return_time", None))
         if departure and returned and returned <= departure:
@@ -267,7 +291,11 @@ class OutingVehicleSerializer(serializers.ModelSerializer):
         if vehicle and not vehicle.is_active:
             raise serializers.ValidationError({"vehicle": "Select an active vehicle."})
         if driver and not driver.is_active:
-            raise serializers.ValidationError({"driver": "Select an active driver."})
+            raise serializers.ValidationError({"driver": "Select an active captain."})
+        if outing and driver:
+            other = OutingVehicle.objects.filter(outing=outing, driver=driver).exclude(pk=getattr(self.instance, "pk", None)).select_related("vehicle").first()
+            if other:
+                raise serializers.ValidationError({"driver": f"{driver.user.get_full_name() or driver.user.username} is already captain of {other.vehicle} on this outing."})
         return attrs
 
 
@@ -279,6 +307,11 @@ class PassengerAssignmentSerializer(serializers.ModelSerializer):
         read_only_fields = ("route_order", "created_at")
 
     def validate(self, attrs):
+        if "employee" in attrs:
+            car = attrs.get("outing_vehicle") or getattr(self.instance, "outing_vehicle", None)
+            outing = car.outing if car else None
+            if outing and outing.attendees.exists() and not outing.attendees.filter(pk=attrs["employee"].pk).exists():
+                raise serializers.ValidationError({"employee": f"{attrs['employee'].user.get_full_name() or attrs['employee'].employee_id} is not marked as coming to {outing.name}. Tick them in the outing's 'Who is coming' list first."})
         if self.instance and "employee" in attrs:
             employee = attrs["employee"]
             if not employee.is_active or not employee.user.is_active:
@@ -332,7 +365,7 @@ class TripStartSerializer(serializers.Serializer):
         if assignment.driver.user_id != self.context["request"].user.id:
             raise serializers.ValidationError("You are not assigned to this vehicle trip.")
         if not assignment.driver.is_active or not assignment.vehicle.is_active:
-            raise serializers.ValidationError("The assigned driver or vehicle is inactive.")
+            raise serializers.ValidationError("The assigned captain or vehicle is inactive.")
         if assignment.outing.status not in {Outing.Status.SCHEDULED, Outing.Status.ACTIVE}:
             raise serializers.ValidationError("Only a scheduled outing can be started.")
         return assignment

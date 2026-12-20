@@ -71,7 +71,7 @@ function normalizeRows(trackingRows, assignments = [], outingMap = new Map(), ve
       outing_id: assignment.outing,
       outing_name: tracked?.outing_name || outing?.name || `Outing ${assignment.outing}`,
       vehicle: tracked?.vehicle || vehicle?.name || `Car ${assignment.vehicle}`,
-      driver: tracked?.driver || [driver?.first_name, driver?.last_name].filter(Boolean).join(" ") || "Driver assigned",
+      driver: tracked?.driver || [driver?.first_name, driver?.last_name].filter(Boolean).join(" ") || "Captain assigned",
       status: tracked?.status || "not_started",
       location: tracked?.location || null,
     };
@@ -369,13 +369,13 @@ export default function LiveMapPage() {
                   pathOptions={{ color: route.color, weight: 4, opacity: faded(route.carId) ? 0.12 : 0.75, dashArray: "8 8" }} />)}
                 {liveRows.map((row) => <Marker key={`vehicle-${row.outing_vehicle}`} position={asPosition(row.location)}
                   icon={isAdmin ? colouredCarIcon("live", colorOf.get(row.outing_vehicle), null, faded(row.outing_vehicle)) : carIcon}>
-                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status">{row.status === "active" ? "Location on" : "Location off · last seen"}</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
+                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Captain: {row.driver}</span><span className="popup-status">{row.status === "active" ? "Location on" : "Location off · last seen"}</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
                 {pausedRows.map((row) => <Marker key={`paused-${row.outing_vehicle}`} position={asPosition(row.location)} icon={isAdmin ? colouredCarIcon("paused", colorOf.get(row.outing_vehicle), row.location?.recorded_at, faded(row.outing_vehicle)) : pausedIcon(row.location?.recorded_at)} zIndexOffset={-200}>
-                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status popup-status-off">Signal lost · location is on but not updating</span><small>Last update {formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
+                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Captain: {row.driver}</span><span className="popup-status popup-status-off">Signal lost · location is on but not updating</span><small>Last update {formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
                 {lastSeenRows.map((row) => <Marker key={`last-${row.outing_vehicle}`} position={asPosition(row.location)} icon={colouredCarIcon("off", colorOf.get(row.outing_vehicle), row.location?.recorded_at, faded(row.outing_vehicle))} zIndexOffset={-500}>
-                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Driver: {row.driver}</span><span className="popup-status popup-status-off">Location off · last seen here</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
+                  <Popup><div className="map-popup"><strong>{row.vehicle}</strong><span>{row.outing_name}</span><span>Captain: {row.driver}</span><span className="popup-status popup-status-off">Location off · last seen here</span><small>{formatTimestamp(row.location?.recorded_at)}</small></div></Popup>
                 </Marker>)}
                 {shownPickups.map((pickup, index) => <Marker key={`pickup-${index}`} position={pickup.position}
                   icon={pickup.self ? myPickupIcon : isAdmin ? colouredPickupIcon(colorOf.get(pickup.carId), stopNumber.get(pickup.pickupId), pickup.status !== "waiting", faded(pickup.carId)) : pickupIcon}>
@@ -385,10 +385,10 @@ export default function LiveMapPage() {
                 </Marker>)}
               </MapContainer>}
             {showEta && <ArrivalEstimate variant="map" carPoint={asPosition(liveRows[0].location)} pickupPoint={myPickup.position} route={myRoute} />}
-            {employeePaused && <div className="map-paused-banner" role="status"><strong>Driver's location paused</strong>
-              <span>Last update {clockTime(employeePaused.location?.recorded_at)}. Waiting for the driver… The car moves again as soon as their phone is back on.</span></div>}
+            {employeePaused && <div className="map-paused-banner" role="status"><strong>Captain's location paused</strong>
+              <span>Last update {clockTime(employeePaused.location?.recorded_at)}. Waiting for the captain… The car moves again as soon as their phone is back on.</span></div>}
             {!loading && !liveRows.length && !pausedRows.length && !lastSeenRows.length && <div className="map-empty-overlay"><span className="map-empty-mark">⌖</span>
-              <strong>{isAdmin ? "No car is sharing location" : "No live location yet"}</strong><span>{isAdmin ? "A car appears here when its driver turns live location on." : "The car marker appears when your driver starts sharing GPS."}</span></div>}
+              <strong>{isAdmin ? "No car is sharing location" : "No live location yet"}</strong><span>{isAdmin ? "A car appears here when its captain turns live location on." : "The car marker appears when your captain starts sharing GPS."}</span></div>}
             <div className="map-legend"><span className="legend-car">🚐</span> Car <span className="legend-pickup">●</span> Pickup
               {isAdmin && <><span className="legend-route" /> Route · numbers are the pickup order · colours match the car list</>}</div>
           </section>
@@ -405,7 +405,7 @@ export default function LiveMapPage() {
                 <small>{row.status === "active" ? (!row.location ? "Location on · waiting for GPS" : paused(row) ? `Signal lost · last update ${formatTimestamp(row.location.recorded_at)}` : `Live · updated ${formatTimestamp(row.location.recorded_at)}`) : row.location ? `Location off · last seen ${formatTimestamp(row.location.recorded_at)}` : "Location off"}</small></div>
               <span className={`vehicle-dot vehicle-dot-${row.status === "active" ? (paused(row) ? "paused" : "active") : "not_started"}`} title={row.status === "active" ? (paused(row) ? "Signal lost" : "Location on") : "Location off"} />
             </div>) : <div className="vehicle-list-empty">{loading ? "Loading assigned cars…" : "No cars are assigned to your outing yet."}</div>}
-            <div className="map-browser-note">Drivers may need to keep their screen awake. Mobile browsers can pause GPS while running in the background.</div>
+            <div className="map-browser-note">Captains may need to keep their screen awake. Mobile browsers can pause GPS while running in the background.</div>
           </aside>}
         </div>
         {isAdmin && <div className="dashboard-foot"><span>OUTINGMATE</span><span>Map tiles © OpenStreetMap contributors</span></div>}
