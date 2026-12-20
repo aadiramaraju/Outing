@@ -150,7 +150,8 @@ async function addressAt([lat, lng]) {
  * Modal to choose a pickup spot: search a place or tap the map, adjust the address, then confirm.
  * onPick receives { latitude, longitude, address } or null to remove the pin.
  */
-export default function PickupMapPicker({ initial, title = "Pick the pickup point", onPick, onClose }) {
+export default function PickupMapPicker({ initial, title = "Pick the pickup point", pinHint = "Tap the map to drop the pickup pin",
+  addressLabel = "Address shown to the employee and driver", addressPlaceholder = "Gate, building, landmark", onPick, onClose }) {
   const start = initial?.latitude != null && initial?.longitude != null ? [Number(initial.latitude), Number(initial.longitude)] : null;
   const [point, setPoint] = useState(start);
   const [center, setCenter] = useState(start || FALLBACK_CENTER);
@@ -270,11 +271,11 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
           <FlyTo point={point || center} />
           {point && <Marker position={point} icon={pinIcon} draggable eventHandlers={{ dragend: (event) => { const ll = event.target.getLatLng(); place([ll.lat, ll.lng]); } }} />}
         </MapContainer>
-        {!point && <div className="picker-hint">Tap the map to drop the pickup pin</div>}
+        {!point && <div className="picker-hint">{pinHint}</div>}
       </div>
 
-      <label className="picker-address"><span>Address shown to the employee and driver</span>
-        <input value={address} onChange={(event) => { addressTouched.current = true; setAddress(event.target.value); }} placeholder="Gate, building, landmark"
+      <label className="picker-address"><span>{addressLabel}</span>
+        <input value={address} onChange={(event) => { addressTouched.current = true; setAddress(event.target.value); }} placeholder={addressPlaceholder}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); } }} /></label>
 
       <footer className="picker-foot">

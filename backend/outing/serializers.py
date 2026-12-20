@@ -227,11 +227,19 @@ class VehicleSerializer(serializers.ModelSerializer):
 class OutingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Outing
-        fields = ("id", "name", "date", "destination", "departure_location", "departure_time",
-                  "expected_return_time", "description", "status", "created_at", "updated_at")
+        fields = ("id", "name", "date", "destination", "destination_latitude", "destination_longitude", "departure_location",
+                  "departure_time", "expected_return_time", "description", "status", "created_at", "updated_at")
         read_only_fields = ("created_at", "updated_at")
 
     def validate(self, attrs):
+        lat = attrs.get("destination_latitude", getattr(self.instance, "destination_latitude", None))
+        lng = attrs.get("destination_longitude", getattr(self.instance, "destination_longitude", None))
+        if (lat is None) != (lng is None):
+            raise serializers.ValidationError({"destination_latitude": "Give both latitude and longitude, or neither."})
+        if lat is not None and not -90 <= lat <= 90:
+            raise serializers.ValidationError({"destination_latitude": "Latitude must be between -90 and 90."})
+        if lng is not None and not -180 <= lng <= 180:
+            raise serializers.ValidationError({"destination_longitude": "Longitude must be between -180 and 180."})
         departure = attrs.get("departure_time", getattr(self.instance, "departure_time", None))
         returned = attrs.get("expected_return_time", getattr(self.instance, "expected_return_time", None))
         if departure and returned and returned <= departure:

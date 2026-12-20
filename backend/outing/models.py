@@ -75,6 +75,8 @@ class Outing(models.Model):
     name = models.CharField(max_length=160)
     date = models.DateField(db_index=True)
     destination = models.CharField(max_length=255, blank=True)
+    destination_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    destination_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     departure_location = models.CharField(max_length=255, blank=True)
     departure_time = models.DateTimeField(null=True, blank=True)
     expected_return_time = models.DateTimeField(null=True, blank=True)

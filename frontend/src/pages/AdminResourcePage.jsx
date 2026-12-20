@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { apiRequest } from "../api/client.js";
+import PickupMapPicker from "../components/PickupMapPicker.jsx";
 import SearchSelect from "../components/SearchSelect.jsx";
 
 const configs = {
@@ -30,8 +31,10 @@ const configs = {
     title: "Outings", singular: "outing", endpoint: "/outings/", action: "Delete outing", past: "deleted",
     fields: [
       { name: "name", label: "Outing name", required: true }, { name: "date", label: "Outing date", type: "date", required: true },
+      { name: "destination", label: "Destination", type: "place", full: true, latName: "destination_latitude", lngName: "destination_longitude" },
+      { name: "destination_latitude", type: "coord", hidden: true }, { name: "destination_longitude", type: "coord", hidden: true },
     ],
-    columns: [{ key: "name", label: "OUTING" }, { key: "date", label: "DATE" }, { key: "status", label: "STATUS", type: "status" }],
+    columns: [{ key: "name", label: "OUTING" }, { key: "date", label: "DATE" }, { key: "destination", label: "DESTINATION" }, { key: "status", label: "STATUS", type: "status" }],
     map: (item) => item,
   },
 };
@@ -44,6 +47,52 @@ function toInputValue(field, value) {
   }
   if (field.type === "checkbox") return Boolean(value);
   return value ?? field.defaultValue ?? "";
+}
+
+// Destination: a name, a pin from the free map, or latitude/longitude typed in when the map can't find the place.
+function PlaceField({ field, values, setValues }) {
+  const [picking, setPicking] = useState(false);
+  const lat = values[field.latName] ?? "";
+  const lng = values[field.lngName] ?? "";
+  const set = (patch) => setValues((current) => ({ ...current, ...patch }));
+  const validLat = lat !== "" && Number.isFinite(Number(lat)) && Math.abs(Number(lat)) <= 90;
+  const validLng = lng !== "" && Number.isFinite(Number(lng)) && Math.abs(Number(lng)) <= 180;
+  const hasPoint = validLat && validLng;
+  const halfFilled = (lat === "") !== (lng === "");
+  const badNumber = (lat !== "" && !validLat) || (lng !== "" && !validLng);
+  // Pasting "17.4435, 78.3772" (as Google Maps copies it) into either box fills both.
+  const pasteBoth = (event) => {
+    const match = event.clipboardData.getData("text").match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+    if (match) { event.preventDefault(); set({ [field.latName]: match[1], [field.lngName]: match[2] }); }
+  };
+  return <div className="resource-field field-full place-field">
+    <span>{field.label}</span>
+    <div className="place-row">
+      <input value={values[field.name] ?? ""} placeholder="Place name, e.g. Leonia Resort, Shamirpet"
+        onChange={(event) => set({ [field.name]: event.target.value })} />
+      <button type="button" className="place-map-button" onClick={() => setPicking(true)}>{hasPoint ? "📍 Change on map" : "📍 Pick on map"}</button>
+    </div>
+    <div className="place-coords">
+      <label><small>Latitude</small><input inputMode="decimal" value={lat} placeholder="17.4435" onPaste={pasteBoth}
+        onChange={(event) => set({ [field.latName]: event.target.value.trim() })} /></label>
+      <label><small>Longitude</small><input inputMode="decimal" value={lng} placeholder="78.3772" onPaste={pasteBoth}
+        onChange={(event) => set({ [field.lngName]: event.target.value.trim() })} /></label>
+      {(lat !== "" || lng !== "") && <button type="button" className="place-clear" onClick={() => set({ [field.latName]: "", [field.lngName]: "" })}>Clear</button>}
+    </div>
+    {badNumber ? <p className="place-note place-error">Latitude must be between -90 and 90, longitude between -180 and 180.</p>
+      : halfFilled ? <p className="place-note place-error">Enter both latitude and longitude.</p>
+      : hasPoint ? <p className="place-note">Location set · <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer">check it in Google Maps</a></p>
+      : <p className="place-note">Search the place on the map. If the free map can't find it, copy its numbers from Google Maps (like 17.4435, 78.3772) and paste them into Latitude.</p>}
+    {picking && <PickupMapPicker title="Pick the destination" pinHint="Tap the map to drop the destination pin"
+      addressLabel="Destination name shown to everyone" addressPlaceholder="Resort, venue or landmark"
+      initial={hasPoint ? { latitude: lat, longitude: lng, address: values[field.name] || "" } : null}
+      onClose={() => setPicking(false)}
+      onPick={(picked) => {
+        setPicking(false);
+        if (!picked) { set({ [field.latName]: "", [field.lngName]: "" }); return; }
+        set({ [field.latName]: String(picked.latitude), [field.lngName]: String(picked.longitude), ...(picked.address ? { [field.name]: picked.address } : {}) });
+      }} />}
+  </div>;
 }
 
 function displayValue(item, column) {
@@ -97,6 +146,7 @@ export default function AdminResourcePage() {
         const value = values[field.name];
         if (field.type === "checkbox") payload[field.name] = Boolean(value);
         else if (field.type === "number") payload[field.name] = value === "" ? "" : Number(value);
+        else if (field.type === "coord") payload[field.name] = value === "" || value == null ? null : Number(Number(value).toFixed(6));
         else payload[field.name] = value;
       });
       await apiRequest(editing ? `${config.endpoint}${editing.id}/` : config.endpoint, {
@@ -130,7 +180,7 @@ export default function AdminResourcePage() {
       <div className="admin-panel-head"><div><span className="eyebrow">{editing ? "UPDATE DETAILS" : "NEW RECORD"}</span><h2>{formTitle}</h2></div>
         <button className="panel-close" onClick={() => setFormOpen(false)} aria-label="Close form">×</button></div>
       <form className="resource-form" onSubmit={save}>
-        {config.fields.map((field) => { const Wrapper = field.type === "select" ? "div" : "label"; return <Wrapper className={`resource-field${field.full ? " field-full" : ""}`} key={field.name}>
+        {config.fields.filter((field) => !field.hidden).map((field) => { if (field.type === "place") return <PlaceField key={field.name} field={field} values={values} setValues={setValues} />; const Wrapper = field.type === "select" ? "div" : "label"; return <Wrapper className={`resource-field${field.full ? " field-full" : ""}`} key={field.name}>
           {field.type === "checkbox" ? <span className="checkbox-label"><input type="checkbox" checked={Boolean(values[field.name])}
             onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.checked }))} />{field.label}</span> : <>
             <span>{field.label}{(field.required || (!editing && field.requiredOnCreate)) && <b> *</b>}</span>
