@@ -154,7 +154,12 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
   const text = query.trim().toLowerCase();
   const shown = text ? people.filter((employee) => [personName(employee), employee.employee_id, employee.department].join(" ").toLowerCase().includes(text)) : people;
   const update = (next) => setValues((current) => ({ ...current, [field.name]: [...next] }));
-  const toggle = (id) => { if (seatOf(id)) return; const next = new Set(chosen); if (next.has(id)) next.delete(id); else next.add(id); update(next); };
+  // Unticking someone in a car also takes them out of the car (applied on Save).
+  const toggle = (id) => {
+    const next = new Set(chosen);
+    if (next.has(id)) { next.delete(id); if (seatOf(id)) setPlan((before) => new Map(before).set(id, null)); } else next.add(id);
+    update(next);
+  };
   const seatLabel = (seat) => `${seat.role === "driver" ? "Captain of" : "In"} ${vehicleById.get(seat.vehicleId)?.name || "a car"}`;
 
   // Planned driver and passenger count for every car.
@@ -178,7 +183,7 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
 
   return <div className="resource-field field-full attendees-field">
     <span>{field.label} <em className="attendees-count">{chosen.size} of {people.length} coming</em></span>
-    <p className="place-note">Tick everyone going, then choose below who is captain of which car and who rides in it. People in a car stay ticked: set them to "Not in a car" first to untick them.</p>
+    <p className="place-note">Tick everyone going, then choose below who is captain of which car and who rides in it. Unticking someone also takes them out of their car.</p>
     <div className="attendees-tools">
       <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name, ID or department"
         onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
@@ -187,8 +192,8 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
     </div>
     <ul className="attendees-list">
       {shown.map((employee) => { const seat = seatOf(employee.id); return <li key={employee.id}><label className={`${chosen.has(employee.id) ? "is-coming" : ""}${seat ? " is-seated" : ""}`}
-        title={seat ? `${seatLabel(seat)}. Set them to "Not in a car" below to untick.` : undefined}>
-        <input type="checkbox" checked={chosen.has(employee.id)} disabled={Boolean(seat) && chosen.has(employee.id)} onChange={() => toggle(employee.id)} />
+        title={seat ? `${seatLabel(seat)}. Untick to take them out of the car and the outing.` : undefined}>
+        <input type="checkbox" checked={chosen.has(employee.id)} onChange={() => toggle(employee.id)} />
         <b>{personName(employee)}</b><small>{[employee.employee_id, employee.department].filter(Boolean).join(" · ")}</small>
         {seat && <i className="seat-tag">{seatLabel(seat)}</i>}
       </label></li>; })}
@@ -221,6 +226,7 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
               {driveCars.length > 0 && <optgroup label="Captain">{driveCars.map((vehicle) => <option key={vehicle.id} value={`d:${vehicle.id}`}>
                 🚐 Captain of {vehicle.name}</option>)}</optgroup>}
             </select>
+            {seat ? <button type="button" className="seat-remove" onClick={() => choose(id, "")} title={`Take ${personName(employee)} out of ${vehicleById.get(seat.vehicleId)?.name || "the car"}`}>Remove from car</button> : <span />}
             <span className="seat-pickup">{changed(id) ? "Not saved yet" : seat?.role === "driver" ? "Captain" : pickup ? (pickup.hasPickup ? "Pickup set" : "No pickup yet") : ""}</span></li>;
         })}</ul>}
       {needDriver.length > 0 && <p className="place-note place-error">{needDriver.map((vehicle) => vehicle.name).join(", ")} {needDriver.length === 1 ? "has" : "have"} passengers but no captain. Choose a captain.</p>}
