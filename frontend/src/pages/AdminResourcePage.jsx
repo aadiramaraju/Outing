@@ -188,7 +188,12 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
       <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name, ID or department"
         onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
       <button type="button" onClick={() => update(new Set([...chosen, ...shown.map((employee) => employee.id)]))}>{text ? "Tick shown" : "Tick all"}</button>
-      <button type="button" onClick={() => update([...chosen].filter((id) => seatOf(id) || (text && !shown.some((employee) => employee.id === id))))} disabled={!chosen.size}>{text ? "Untick shown" : "Clear"}</button>
+      <button type="button" onClick={() => {
+        // Clear: untick everyone (shown), and take them out of their cars too.
+        const gone = new Set(shown.map((employee) => employee.id).filter((id) => chosen.has(id)));
+        setPlan((before) => { const next = new Map(before); gone.forEach((id) => { if (next.get(id)) next.set(id, null); }); return next; });
+        update([...chosen].filter((id) => !gone.has(id)));
+      }} disabled={!chosen.size}>{text ? "Untick shown" : "Clear"}</button>
     </div>
     <ul className="attendees-list">
       {shown.map((employee) => { const seat = seatOf(employee.id); return <li key={employee.id}><label className={`${chosen.has(employee.id) ? "is-coming" : ""}${seat ? " is-seated" : ""}`}
