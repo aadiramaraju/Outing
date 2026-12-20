@@ -101,6 +101,8 @@ class MyOutingView(APIView):
                     "name": passenger.employee.user.get_full_name() or passenger.employee.user.username,
                     "pickup_status": passenger.pickup_status,
                     "route_order": passenger.route_order,
+                    "captain_waiting_since": passenger.captain_waiting_since,
+                    "passenger_waiting_since": passenger.passenger_waiting_since,
                 }
                 # Captains see pickup instructions for their passengers. Employees see only their own address.
                 if captain or passenger.employee.user_id == user.id:
@@ -559,9 +561,20 @@ class PickupStatusView(APIView):
                 ).get(pk=pickup_id, outing_vehicle__driver__user=request.user, outing_vehicle__outing__is_deleted=False)
             except PassengerAssignment.DoesNotExist:
                 return Response({"detail": "Passenger pickup not found for this captain."}, status=404)
-            # Drivers can switch between waiting / picked up / not available at any time, e.g. to fix a mistake.
-            pickup.pickup_status = serializer.validated_data["status"]
-            pickup.save(update_fields=["pickup_status"])
+            data = serializer.validated_data
+            # Captains can switch between waiting / picked up at any time, e.g. to fix a mistake.
+            if "status" in data:
+                pickup.pickup_status = data["status"]
+            if "captain_waiting" in data:
+                pickup.captain_waiting_since = timezone.now() if data["captain_waiting"] else None
+                if data["captain_waiting"]:
+                    pickup.pickup_status = PassengerAssignment.PickupStatus.WAITING
+            if pickup.pickup_status != PassengerAssignment.PickupStatus.WAITING:
+                # Picked up: nobody is waiting any more.
+                pickup.captain_waiting_since = None
+                pickup.passenger_waiting_since = None
+            pickup.save(update_fields=["pickup_status", "captain_waiting_since", "passenger_waiting_since"])
+        _broadcast_pickups_changed(pickup.outing_vehicle_id)
         channel_layer = get_channel_layer()
         if channel_layer:
             async_to_sync(channel_layer.group_send)(
@@ -570,7 +583,28 @@ class PickupStatusView(APIView):
                     "outing_vehicle": pickup.outing_vehicle_id, "pickup_id": pickup.pk, "pickup_status": pickup.pickup_status,
                 }},
             )
-        return Response({"id": pickup.pk, "pickup_status": pickup.pickup_status})
+        return Response({"id": pickup.pk, "pickup_status": pickup.pickup_status,
+                         "captain_waiting_since": pickup.captain_waiting_since, "passenger_waiting_since": pickup.passenger_waiting_since})
+
+
+class MyPickupWaitingView(APIView):
+    """The employee tells their captain "I'm at the pickup point, waiting" (or takes it back)."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pickup_id):
+        waiting = bool(request.data.get("waiting"))
+        with transaction.atomic():
+            try:
+                pickup = PassengerAssignment.objects.select_for_update().get(
+                    pk=pickup_id, employee__user=request.user, outing_vehicle__outing__is_deleted=False)
+            except PassengerAssignment.DoesNotExist:
+                return Response({"detail": "This pickup is not yours."}, status=404)
+            if waiting and pickup.pickup_status != PassengerAssignment.PickupStatus.WAITING:
+                return Response({"detail": "You are already picked up."}, status=400)
+            pickup.passenger_waiting_since = timezone.now() if waiting else None
+            pickup.save(update_fields=["passenger_waiting_since"])
+        _broadcast_pickups_changed(pickup.outing_vehicle_id)
+        return Response({"id": pickup.pk, "passenger_waiting_since": pickup.passenger_waiting_since})
 
 
 class RouteOrderSerializer(serializers.Serializer):

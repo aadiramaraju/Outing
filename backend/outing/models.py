@@ -128,6 +128,9 @@ class PassengerAssignment(models.Model):
     pickup_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     pickup_time = models.DateTimeField(null=True, blank=True)
     pickup_status = models.CharField(max_length=16, choices=PickupStatus.choices, default=PickupStatus.WAITING)
+    # "I'm at the pickup point, waiting": set by the captain (for the employee to see) or by the employee (for the captain).
+    captain_waiting_since = models.DateTimeField(null=True, blank=True)
+    passenger_waiting_since = models.DateTimeField(null=True, blank=True)
     # Suggested pickup order worked out on the driver's phone (1 = next), with the road estimate
     # from the car's position at `route_updated_at`. Empty when there is no live route.
     route_order = models.PositiveSmallIntegerField(null=True, blank=True)

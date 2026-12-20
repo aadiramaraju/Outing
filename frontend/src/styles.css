@@ -374,3 +374,20 @@ a{color:inherit;text-decoration:none}
 .captain-pickups li.is-done .captain-pickup-status{background:#e4f1ed;color:#2b625a}
 .captain-pickups-empty{margin:0;padding:12px 16px;color:#7a8796;font-size:13px}
 @media(max-width:600px){.captain-card a{width:100%}}
+/* pickup waiting signals (captain <-> employee) */
+.wait-signal{display:block;margin:4px 0 2px;padding:6px 9px;border-radius:8px;font-size:12.5px;font-weight:700;line-height:1.35}
+.wait-signal.is-them{background:#fff1d6;color:#8a5a00}
+.wait-signal.is-you{background:#e4f1ed;color:#2b625a;font-weight:600}
+.pickup-row.is-them-waiting{box-shadow:inset 4px 0 0 #e0a325}
+.wait-banner{display:flex;align-items:center;gap:10px;margin:8px 0;padding:11px 13px;border-radius:12px}
+.wait-banner>span{font-size:22px}
+.wait-banner div{display:flex;flex-direction:column;gap:2px}
+.wait-banner strong{font-size:14px}
+.wait-banner small{font-size:12px;opacity:.8}
+.wait-banner.is-captain{background:#fff1d6;color:#7a4f00;animation:wait-pulse 1.6s ease-in-out 3}
+@keyframes wait-pulse{50%{box-shadow:0 0 0 6px rgba(224,163,37,.25)}}
+.wait-button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;margin:8px 0;padding:11px 14px;border:1px solid #9fd0c6;border-radius:12px;background:#f1f9f7;color:#0c6f66;text-align:left;cursor:pointer}
+.wait-button b{font-size:14px}
+.wait-button small{color:#5f6c7b;font-size:12px}
+.wait-button.is-on{border-color:#e0a325;background:#fff7e6;color:#7a4f00}
+.wait-button:disabled{opacity:.6}

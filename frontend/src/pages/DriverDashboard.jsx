@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { apiRequest, pauseTripOnPageClose } from "../api/client.js";
+import { apiRequest, getStoredSession, pauseTripOnPageClose } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { directionsUrl, timeRange } from "../lib/tracking.js";
 import { fullRouteUrl, usePickupRoute } from "../lib/route.js";
@@ -73,6 +73,34 @@ export default function DriverDashboard() {
   }, []);
 
   useEffect(() => { loadTrips(); }, [loadTrips]);
+
+  // Live: reload quietly when a pickup changes, e.g. an employee taps "I'm at the pickup point".
+  const outingKey = useMemo(() => [...new Set(trips.map((trip) => trip.outing.id))].sort((a, b) => a - b).join(","), [trips]);
+  useEffect(() => {
+    const ids = outingKey ? outingKey.split(",").map(Number) : [];
+    if (!ids.length) return undefined;
+    const base = (import.meta.env.VITE_WS_BASE_URL || `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.hostname}:8001/ws`).replace(/\/$/, "");
+    let mounted = true;
+    const sockets = new Set();
+    const timers = new Set();
+    const connect = (outingId) => {
+      const session = getStoredSession();
+      if (!mounted || !session?.access) return;
+      const socket = new WebSocket(`${base}/outings/${outingId}/?access_token=${encodeURIComponent(session.access)}`);
+      sockets.add(socket);
+      socket.onmessage = (event) => {
+        try { if (JSON.parse(event.data).type === "pickups_changed") loadTrips(true); } catch { /* ignore */ }
+      };
+      socket.onclose = () => {
+        sockets.delete(socket);
+        if (!mounted) return;
+        const timer = window.setTimeout(() => { timers.delete(timer); connect(outingId); }, 4000);
+        timers.add(timer);
+      };
+    };
+    ids.forEach(connect);
+    return () => { mounted = false; timers.forEach((timer) => window.clearTimeout(timer)); sockets.forEach((socket) => socket.close()); };
+  }, [outingKey, loadTrips]);
 
   // Pick up pickup points the admin changes: every 30 seconds and when the driver comes back to the page.
   useEffect(() => {
@@ -278,18 +306,20 @@ export default function DriverDashboard() {
     await signOut();
   }
 
+  // "waiting" here means: the captain is at this pickup point and waiting (tap again to undo).
   async function updatePickup(trip, passenger, status) {
     setWorkingPickup(passenger.pickup_id);
     setGpsError("");
     try {
+      const body = status === "waiting" ? { captain_waiting: !(passenger.pickup_status === "waiting" && passenger.captain_waiting_since) } : { status };
       const result = await apiRequest(`/pickups/${passenger.pickup_id}/status/`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(body),
       });
       setTrips((current) => current.map((item) => item.outing_vehicle_id !== trip.outing_vehicle_id ? item : {
         ...item,
         passengers: item.passengers.map((row) => row.pickup_id === passenger.pickup_id
-          ? { ...row, pickup_status: result.pickup_status } : row),
+          ? { ...row, pickup_status: result.pickup_status, captain_waiting_since: result.captain_waiting_since, passenger_waiting_since: result.passenger_waiting_since } : row),
       }));
     } catch (error) {
       setGpsError(error.message || "Pickup status could not be updated.");
@@ -378,10 +408,12 @@ export default function DriverDashboard() {
                         };
                         return trip.passengers.map((passenger, index) => ({ passenger, rank: rank(passenger, index) })).sort((a, b) => a.rank - b.rank)
                           .map(({ passenger }) => ({ passenger, stop: tripRoute?.byPickup.get(passenger.pickup_id) }));
-                      })().map(({ passenger, stop }, index) => <div className={`pickup-row${stop?.order === 1 ? " is-next" : ""}`} key={passenger.pickup_id ?? `${passenger.name}-${index}`}>
+                      })().map(({ passenger, stop }, index) => <div className={`pickup-row${stop?.order === 1 ? " is-next" : ""}${passenger.pickup_status === "waiting" && passenger.passenger_waiting_since ? " is-them-waiting" : ""}`} key={passenger.pickup_id ?? `${passenger.name}-${index}`}>
                         <span className="pickup-index">{index + 1}</span>
                         <div className="pickup-person"><strong>{passenger.name}{stop?.order === 1 && <em className="next-tag">NEXT</em>}</strong>
                           {stop && <b className="route-distance">{stop.order === 1 ? `${stop.legKm.toFixed(1)} km from you` : `+${stop.legKm.toFixed(1)} km after previous`}</b>}
+                          {passenger.pickup_status === "waiting" && passenger.passenger_waiting_since && <b className="wait-signal is-them">⏳ {passenger.name.split(" ")[0]} is at the pickup point, waiting for you · since {formatTime(passenger.passenger_waiting_since)}</b>}
+                          {passenger.pickup_status === "waiting" && passenger.captain_waiting_since && <b className="wait-signal is-you">🚐 {passenger.name.split(" ")[0]} can see you are waiting at the pickup point · since {formatTime(passenger.captain_waiting_since)}</b>}
                           {!stop && passenger.pickup_status === "waiting" && !passenger.pickup_latitude && <b className="route-distance no-pin">No map pin · not in the order</b>}<span>{passenger.pickup_address || (passenger.pickup_latitude ? "Pinned on map" : "No pickup point set")}</span>
                           {directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address) && passenger.pickup_status === "waiting" &&
                             <a className="navigate-button" href={directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address)} target="_blank" rel="noreferrer">
@@ -389,11 +421,14 @@ export default function DriverDashboard() {
                         {passenger.pickup_time && <div className="pickup-time"><small>PICKUP</small><strong>{formatTime(passenger.pickup_time)}</strong></div>}
                         <div className="pickup-state">
                           <div className="pickup-segment" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
-                            {[["waiting", "Waiting"], ["picked_up", "Picked up"]].map(([value, label]) =>
-                              <button key={value} type="button" role="radio" aria-checked={passenger.pickup_status === value}
-                                className={`seg-${value}${passenger.pickup_status === value ? " is-selected" : ""}`}
+                            {[["waiting", "Waiting"], ["picked_up", "Picked up"]].map(([value, label]) => {
+                              // Waiting is lit only once the captain says they are at this pickup point.
+                              const selected = value === "waiting" ? passenger.pickup_status === "waiting" && Boolean(passenger.captain_waiting_since) : passenger.pickup_status === value;
+                              return <button key={value} type="button" role="radio" aria-checked={selected}
+                                className={`seg-${value}${selected ? " is-selected" : ""}`}
+                                title={value === "waiting" ? (selected ? "Tap again if you are not at the pickup point" : `Tell ${passenger.name.split(" ")[0]} you are at the pickup point, waiting`) : undefined}
                                 disabled={workingPickup === passenger.pickup_id}
-                                onClick={() => passenger.pickup_status !== value && updatePickup(trip, passenger, value)}>{label}</button>)}
+                                onClick={() => (value === "waiting" || passenger.pickup_status !== value) && updatePickup(trip, passenger, value)}>{label}</button>; })}
                           </div>
                         </div>
                       </div>)}</div> : <p className="no-passengers">No passengers assigned yet.</p>}

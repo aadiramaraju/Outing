@@ -388,15 +388,16 @@ class LocationUpdateSerializer(serializers.Serializer):
 
 
 class PickupStatusUpdateSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=[
+    # captain_waiting: the captain is at the pickup point waiting (true) or not any more (false).
+    captain_waiting = serializers.BooleanField(required=False)
+    status = serializers.ChoiceField(required=False, choices=[
         (PassengerAssignment.PickupStatus.WAITING, "Waiting"),
         (PassengerAssignment.PickupStatus.PICKED_UP, "Picked Up"),
         (PassengerAssignment.PickupStatus.NOT_AVAILABLE, "Not Available"),
     ])
 
-
-
-
-
-
+    def validate(self, attrs):
+        if "status" not in attrs and "captain_waiting" not in attrs:
+            raise serializers.ValidationError("Send a status or captain_waiting.")
+        return attrs
 

@@ -51,6 +51,20 @@ export default function EmployeeDashboard() {
   const [error, setError] = useState("");
   const [connectedOutings, setConnectedOutings] = useState(new Set());
   const [captainOf, setCaptainOf] = useState([]); // cars this person is captain of
+  const [waitBusy, setWaitBusy] = useState(null);
+  const shortTime = (value) => (value ? new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+  // "I'm at the pickup point": tells the captain this employee is already waiting (tap again to undo).
+  async function toggleWaiting(trip) {
+    const pickup = trip.my_pickup;
+    if (!pickup) return;
+    setWaitBusy(pickup.pickup_id); setError("");
+    try {
+      const result = await apiRequest(`/pickups/${pickup.pickup_id}/waiting/`, { method: "POST", body: JSON.stringify({ waiting: !pickup.passenger_waiting_since }) });
+      setTrips((current) => current.map((item) => item.my_pickup?.pickup_id !== pickup.pickup_id ? item
+        : { ...item, my_pickup: { ...item.my_pickup, passenger_waiting_since: result.passenger_waiting_since } }));
+    } catch (requestError) { setError(requestError.message || "Could not tell your captain. Try again."); }
+    finally { setWaitBusy(null); }
+  }
 
   // quiet: refresh in the background (e.g. the admin moved a pickup point) without the loading screen.
   const loadTrips = useCallback(async (quiet = false) => {
@@ -185,6 +199,13 @@ export default function EmployeeDashboard() {
           </div>
           <div className="employee-trip-columns">
             <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
+              {trip.my_pickup?.pickup_status === "waiting" && trip.my_pickup.captain_waiting_since && <div className="wait-banner is-captain" role="status">
+                <span aria-hidden="true">🚐</span><div><strong>{trip.driver.name} is at your pickup point, waiting for you</strong><small>Since {shortTime(trip.my_pickup.captain_waiting_since)} · {trip.vehicle.name}</small></div></div>}
+              {trip.my_pickup?.pickup_status === "waiting" && <button type="button" className={`wait-button${trip.my_pickup.passenger_waiting_since ? " is-on" : ""}`}
+                onClick={() => toggleWaiting(trip)} disabled={waitBusy === trip.my_pickup.pickup_id}>
+                {trip.my_pickup.passenger_waiting_since
+                  ? <><b>⏳ You're waiting at the pickup point</b><small>Your captain can see it · since {shortTime(trip.my_pickup.passenger_waiting_since)} · tap to undo</small></>
+                  : <><b>I'm at the pickup point</b><small>Tell {trip.driver.name.split(" ")[0]} you're waiting</small></>}</button>}
               <div className="employee-section-title pickup-location-row"><span className="employee-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><span className="eyebrow">YOUR PICKUP</span>{trip.my_pickup ? <address>{trip.my_pickup.pickup_address || "Pickup point not set yet"}</address> : <p className="pickup-missing">Your pickup location hasn’t been added yet. Please check with your outing admin.</p>}</div></div>
               {trip.trip_status === "active" && trip.my_pickup?.pickup_status === "waiting" && !isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) &&
                 <ArrivalEstimate carPoint={toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude)} pickupPoint={toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude)} route={routeOf(trip)} />}
