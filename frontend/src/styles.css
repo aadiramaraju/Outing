@@ -386,7 +386,7 @@ a{color:inherit;text-decoration:none}
 .wait-banner small{font-size:11px;opacity:.8}
 .wait-banner.is-captain{background:#fff1d6;color:#7a4f00;animation:wait-pulse 1.6s ease-in-out 3}
 @keyframes wait-pulse{50%{box-shadow:0 0 0 6px rgba(224,163,37,.25)}}
-.wait-pill{padding:5px 11px;border:1px dashed #d9a441;border-radius:999px;background:#fff7e6;color:#8a5a00;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
-.wait-pill:hover{background:#ffefcc}
-.wait-pill.is-on{border-style:solid;border-color:#e0a325;background:#ffe7b0;color:#6e4600}
+.wait-pill{padding:5px 11px;border:1px dashed #d9a441;border-radius:999px;background:#fff;color:#8a5a00;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.wait-pill:hover{background:#fffbf2}
+.wait-pill.is-on{background:#fff7e6}
 .wait-pill:disabled{opacity:.6}
