@@ -54,6 +54,7 @@ function PlaceField({ field, values, setValues }) {
   const [picking, setPicking] = useState(false);
   const lat = values[field.latName] ?? "";
   const lng = values[field.lngName] ?? "";
+  const [showCoords, setShowCoords] = useState(lat !== "" || lng !== "");
   const set = (patch) => setValues((current) => ({ ...current, ...patch }));
   const validLat = lat !== "" && Number.isFinite(Number(lat)) && Math.abs(Number(lat)) <= 90;
   const validLng = lng !== "" && Number.isFinite(Number(lng)) && Math.abs(Number(lng)) <= 180;
@@ -72,17 +73,19 @@ function PlaceField({ field, values, setValues }) {
         onChange={(event) => set({ [field.name]: event.target.value })} />
       <button type="button" className="place-map-button" onClick={() => setPicking(true)}>{hasPoint ? "📍 Change on map" : "📍 Pick on map"}</button>
     </div>
+    {!showCoords && !hasPoint ? <button type="button" className="place-coords-toggle" onClick={() => setShowCoords(true)}>Can't find it on the map? Enter latitude &amp; longitude (optional)</button> : <>
     <div className="place-coords">
-      <label><small>Latitude</small><input inputMode="decimal" value={lat} placeholder="17.4435" onPaste={pasteBoth}
+      <label><small>Latitude (optional)</small><input inputMode="decimal" value={lat} placeholder="17.4435" onPaste={pasteBoth}
         onChange={(event) => set({ [field.latName]: event.target.value.trim() })} /></label>
-      <label><small>Longitude</small><input inputMode="decimal" value={lng} placeholder="78.3772" onPaste={pasteBoth}
+      <label><small>Longitude (optional)</small><input inputMode="decimal" value={lng} placeholder="78.3772" onPaste={pasteBoth}
         onChange={(event) => set({ [field.lngName]: event.target.value.trim() })} /></label>
       {(lat !== "" || lng !== "") && <button type="button" className="place-clear" onClick={() => set({ [field.latName]: "", [field.lngName]: "" })}>Clear</button>}
     </div>
-    {badNumber ? <p className="place-note place-error">Latitude must be between -90 and 90, longitude between -180 and 180.</p>
-      : halfFilled ? <p className="place-note place-error">Enter both latitude and longitude.</p>
+    {badNumber ? <p className="place-note place-error">These numbers don't look right, so no map point will be saved. The outing still saves.</p>
+      : halfFilled ? <p className="place-note place-error">Only one number is filled, so no map point will be saved. The outing still saves.</p>
       : hasPoint ? <p className="place-note">Location set · <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer">check it in Google Maps</a></p>
-      : <p className="place-note">Search the place on the map. If the free map can't find it, copy its numbers from Google Maps (like 17.4435, 78.3772) and paste them into Latitude.</p>}
+      : <p className="place-note">Optional. Copy the numbers from Google Maps (like 17.4435, 78.3772) and paste them into Latitude.</p>}
+    </>}
     {picking && <PickupMapPicker title="Pick the destination" pinHint="Tap the map to drop the destination pin"
       addressLabel="Destination name shown to everyone" addressPlaceholder="Resort, venue or landmark"
       initial={hasPoint ? { latitude: lat, longitude: lng, address: values[field.name] || "" } : null}
@@ -148,6 +151,14 @@ export default function AdminResourcePage() {
         else if (field.type === "number") payload[field.name] = value === "" ? "" : Number(value);
         else if (field.type === "coord") payload[field.name] = value === "" || value == null ? null : Number(Number(value).toFixed(6));
         else payload[field.name] = value;
+      });
+      // Map point is optional: if it is half filled or not real numbers, save the outing without one.
+      config.fields.filter((field) => field.type === "place").forEach((field) => {
+        const lat = payload[field.latName];
+        const lng = payload[field.lngName];
+        if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+          payload[field.latName] = null; payload[field.lngName] = null;
+        }
       });
       await apiRequest(editing ? `${config.endpoint}${editing.id}/` : config.endpoint, {
         method: editing ? "PATCH" : "POST", body: JSON.stringify(payload),

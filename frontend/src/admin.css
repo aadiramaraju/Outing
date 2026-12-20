@@ -86,3 +86,4 @@
 .place-note a{color:#0c6f66;font-weight:700}
 .place-error{color:#b0473c}
 @media(max-width:600px){.place-row{flex-direction:column}.place-map-button{width:100%}}
+.place-coords-toggle{align-self:flex-start;padding:2px 0;border:0;background:none;color:#0c6f66;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}
