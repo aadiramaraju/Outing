@@ -177,6 +177,7 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
   const needDriver = seating.vehicles.filter((vehicle) => (riders.get(vehicle.id) || 0) > 0 && !driverOf.has(vehicle.id));
   // Cars ticked as going. A car with anyone in it always counts as going.
   const [pickedCars, setPickedCars] = useState(() => new Set());
+  const [openCar, setOpenCar] = useState(null); // the car whose captain and passengers are being picked
   const carGoing = (vehicleId) => pickedCars.has(vehicleId) || peopleIn(vehicleId) > 0;
   const goingCars = seating.vehicles.filter((vehicle) => carGoing(vehicle.id));
   const toggleCar = (vehicleId) => {
@@ -237,12 +238,21 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
 
           {/* 2. For each car: its captain and its passengers, picked from who is coming. */}
           {goingCars.length > 0 && <p className="seat-step">2. Captain and passengers {unseated > 0 && <em>{unseated} coming {unseated === 1 ? "person is" : "people are"} not in a car yet</em>}</p>}
-          <div className="car-panels">{goingCars.map((car) => {
+          {goingCars.length > 0 && <ul className="car-names">{goingCars.map((car) => {
+            const captainId = driverOf.get(car.id);
+            const captain = captainId ? employees.find((employee) => employee.id === captainId) : null;
+            return <li key={car.id}><button type="button" onClick={() => setOpenCar((current) => current === car.id ? null : car.id)}
+              className={`${openCar === car.id ? "is-open" : ""}${peopleIn(car.id) && !driverOf.has(car.id) ? " is-warn" : ""}`}>
+              <b>🚐 {car.name}</b><small>{captain ? personName(captain) : driverOf.has(car.id) ? "Captain set" : "No captain"}</small>
+              <i className={peopleIn(car.id) >= car.seats ? "is-full" : ""}>{peopleIn(car.id)}/{car.seats}</i></button></li>;
+          })}</ul>}
+          <div className="car-panels">{goingCars.filter((car) => car.id === openCar).map((car) => {
             const captainId = driverOf.get(car.id);
             const riderIds = goingPeople.filter((employee) => { const seat = seatOf(employee.id); return seat?.role === "passenger" && seat.vehicleId === car.id; }).map((employee) => employee.id);
             const full = peopleIn(car.id) >= car.seats;
             return <div key={car.id} className={`car-panel${riderIds.length && !driverOf.has(car.id) ? " is-warn" : ""}`}>
-              <div className="car-panel-head"><strong>🚐 {car.name}</strong><em className={full ? "is-full" : ""}>{peopleIn(car.id)}/{car.seats} seats</em></div>
+              <div className="car-panel-head"><strong>🚐 {car.name}</strong><em className={full ? "is-full" : ""}>{peopleIn(car.id)}/{car.seats} seats</em>
+                <button type="button" className="car-panel-close" onClick={() => setOpenCar(null)} aria-label="Close">×</button></div>
               <div className="car-panel-fields">
                 <label>Captain
                   <SearchSelect value={captainId ? String(captainId) : ""} ariaLabel={`Captain of ${car.name}`} placeholder={driverOf.has(car.id) ? "Captain set" : "Choose captain"}
