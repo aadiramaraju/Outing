@@ -220,8 +220,7 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
     <div className="seat-plan">
       <div className="seat-plan-head"><strong>Put people in cars</strong>
 </div>
-      {!editing ? <p className="place-note">Create the outing first. Then you can put people in cars here.</p>
-        : !seating.vehicles.length ? <p className="place-note">No cars yet. <a href="/admin/vehicles">Add cars</a> first.</p>
+      {!seating.vehicles.length ? <p className="place-note">No cars yet. <a href="/admin/vehicles">Add cars</a> first.</p>
         : !goingPeople.length ? <p className="place-note">Tick who is coming above, and they will appear here.</p>
         : <>
           {/* 1. Tick the cars that are going. */}
@@ -408,8 +407,9 @@ export default function AdminResourcePage() {
   }, []);
   useEffect(() => {
     setSeating(EMPTY_SEATING); setPlan(new Map());
-    if (!needsEmployees || !editing) return;
-    loadSeating(editing).catch(() => {});
+    if (!needsEmployees) return;
+    // A new outing has no cars yet, but the admin can already plan them.
+    loadSeating(editing || { id: null }).catch(() => {});
   }, [needsEmployees, editing, loadSeating]);
 
   const loadItems = useCallback(async () => {
@@ -437,6 +437,7 @@ export default function AdminResourcePage() {
 
   async function save(event) {
     event.preventDefault(); setSaving(true); setError("");
+    let createdNow = null; // a new outing that exists even if a later car step fails
     try {
       const payload = {};
       config.fields.forEach((field) => {
@@ -457,14 +458,14 @@ export default function AdminResourcePage() {
         }
       });
       // Seat changes (outing form). Order matters: free seats and drivers first, save the outing, then seat people.
-      const seatChanges = needsEmployees && editing ? [...plan].filter(([id, seat]) => !sameSeat(currentSeat(seating, id), seat)) : [];
+      const seatChanges = needsEmployees ? [...plan].filter(([id, seat]) => !sameSeat(currentSeat(seating, id), seat)) : [];
       const nameOf = (id) => personName(employees.find((employee) => employee.id === id) || { employee_id: `#${id}` });
       const vehicleName = (vehicleId) => seating.vehicles.find((vehicle) => vehicle.id === vehicleId)?.name || "the car";
       const step = async (who, request) => { try { return await request(); } catch (stepError) { throw new Error(`${who}: ${stepError.message}`); } };
       const ovFor = new Map(seating.ovByVehicle); // car -> its place on this outing
       const seated = new Map([...seating.passengers].map(([id, seat]) => [id, seat.id])); // passenger seats that still exist
       const later = []; // [employee, car] passengers to seat after the outing is saved
-      if (seatChanges.length) {
+      const runSeatSteps = async (outingId) => {
         const plannedDriver = new Map();
         const plannedRiders = new Map();
         const keptDriver = new Set((seating.otherDrivers || new Map()).keys());
@@ -510,36 +511,49 @@ export default function AdminResourcePage() {
         const captainChanges = [...plannedDriver].filter(([vehicleId, id]) => seating.drivers.get(id) !== vehicleId);
         const onOuting = captainChanges.filter(([vehicleId]) => ovFor.has(vehicleId));
         if (onOuting.length) {
-          await step(onOuting.map(([, id]) => nameOf(id)).join(", "), () => apiRequest(`/outings/${editing.id}/captains/`, {
+          await step(onOuting.map(([, id]) => nameOf(id)).join(", "), () => apiRequest(`/outings/${outingId}/captains/`, {
             method: "POST", body: JSON.stringify({ cars: Object.fromEntries(onOuting.map(([vehicleId, id]) => [ovFor.get(vehicleId), id])) }),
           }));
         }
         // Cars new to this outing join with their captain.
         for (const [vehicleId, id] of captainChanges.filter(([vehicleId]) => !ovFor.has(vehicleId))) {
           const driverId = await step(nameOf(id), () => driverIdFor(id));
-          ovFor.set(vehicleId, (await step(nameOf(id), () => apiRequest("/assignments/vehicle/", { method: "POST", body: JSON.stringify({ outing: editing.id, vehicle: vehicleId, driver: driverId }) }))).id);
+          ovFor.set(vehicleId, (await step(nameOf(id), () => apiRequest("/assignments/vehicle/", { method: "POST", body: JSON.stringify({ outing: outingId, vehicle: vehicleId, driver: driverId }) }))).id);
         }
-      }
+      };
+      // Editing: free seats first, then save the outing. New outing: create it first, then add its cars.
+      if (editing && seatChanges.length) await runSeatSteps(editing.id);
       const saved = await apiRequest(editing ? `${config.endpoint}${editing.id}/` : config.endpoint, {
         method: editing ? "PATCH" : "POST", body: JSON.stringify(payload),
       });
+      if (!editing && seatChanges.length && saved?.id) {
+        createdNow = saved;
+        await runSeatSteps(saved.id);
+      }
       // 5. Passengers for cars that were just added to the outing.
       for (const [id, vehicleId] of later) {
         const body = { outing_vehicle: ovFor.get(vehicleId) };
         if (seated.has(id)) await step(nameOf(id), () => apiRequest(`/assignments/passenger/${seated.get(id)}/`, { method: "PATCH", body: JSON.stringify(body) }));
         else await step(nameOf(id), () => apiRequest("/assignments/passenger/", { method: "POST", body: JSON.stringify({ ...body, employee: id }) }));
       }
+      createdNow = null;
       const seatNote = seatChanges.length ? ` ${seatChanges.length} seat change${seatChanges.length === 1 ? "" : "s"} saved.` : "";
       if (!editing && needsEmployees && saved?.id) {
         // New outing: stay in the form so the admin can tick who is coming and seat them.
         await loadItems();
         beginEdit(config.map(saved));
-        setNotice("Outing created. Now tick who is coming, and put them in cars.");
+        setNotice(`Outing created.${seatNote}`);
         return;
       }
       setFormOpen(false); setNotice(`${config.singular[0].toUpperCase()}${config.singular.slice(1)} ${editing ? "updated" : "created"}.${seatNote}`);
       await loadItems();
     } catch (requestError) {
+      if (createdNow) {
+        // The outing exists; only some cars failed. Switch to editing it so saving again doesn't make a second outing.
+        await loadItems().catch(() => {}); beginEdit(config.map(createdNow));
+        setError(`Outing created, but not every car was saved: ${requestError.message} Check the cars and save again.`);
+        return;
+      }
       setError(requestError.message || "Please review the form and try again.");
       if (needsEmployees && editing) loadSeating(editing, true).catch(() => {}); // show what did get saved, keep the admin's choices
     }

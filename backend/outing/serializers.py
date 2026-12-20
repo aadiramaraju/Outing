@@ -271,7 +271,11 @@ class OutingSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        return Outing.objects.create(created_by=self.context["request"].user, **validated_data)
+        attendees = validated_data.pop("attendees", None)
+        outing = Outing.objects.create(created_by=self.context["request"].user, **validated_data)
+        if attendees is not None:
+            outing.attendees.set(attendees)
+        return outing
 
 
 class OutingVehicleSerializer(serializers.ModelSerializer):
