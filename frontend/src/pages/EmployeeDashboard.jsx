@@ -201,16 +201,19 @@ export default function EmployeeDashboard() {
             <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
               {trip.my_pickup?.pickup_status === "waiting" && trip.my_pickup.captain_waiting_since && <div className="wait-banner is-captain" role="status">
                 <span aria-hidden="true">🚐</span><div><strong>{trip.driver.name} is at your pickup point, waiting for you</strong><small>Since {shortTime(trip.my_pickup.captain_waiting_since)} · {trip.vehicle.name}</small></div></div>}
-              {trip.my_pickup?.pickup_status === "waiting" && <button type="button" className={`wait-button${trip.my_pickup.passenger_waiting_since ? " is-on" : ""}`}
-                onClick={() => toggleWaiting(trip)} disabled={waitBusy === trip.my_pickup.pickup_id}>
-                {trip.my_pickup.passenger_waiting_since
-                  ? <><b>⏳ You're waiting at the pickup point</b><small>Your captain can see it · since {shortTime(trip.my_pickup.passenger_waiting_since)} · tap to undo</small></>
-                  : <><b>I'm at the pickup point</b><small>Tell {trip.driver.name.split(" ")[0]} you're waiting</small></>}</button>}
+
               <div className="employee-section-title pickup-location-row"><span className="employee-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><span className="eyebrow">YOUR PICKUP</span>{trip.my_pickup ? <address>{trip.my_pickup.pickup_address || "Pickup point not set yet"}</address> : <p className="pickup-missing">Your pickup location hasn’t been added yet. Please check with your outing admin.</p>}</div></div>
               {trip.trip_status === "active" && trip.my_pickup?.pickup_status === "waiting" && !isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) &&
                 <ArrivalEstimate carPoint={toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude)} pickupPoint={toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude)} route={routeOf(trip)} />}
               {trip.my_pickup && <div className={`employee-pickup-footer${trip.my_pickup.pickup_time ? "" : " no-time"}`}>{trip.my_pickup.pickup_time && <div><small>PICKUP TIME</small><strong>{timeLabel(trip.my_pickup.pickup_time)}</strong></div>}
-                  <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span></div>}
+                  {trip.my_pickup.pickup_status === "waiting"
+                    ? <button type="button" className={`wait-pill${trip.my_pickup.passenger_waiting_since ? " is-on" : ""}`}
+                        onClick={() => toggleWaiting(trip)} disabled={waitBusy === trip.my_pickup.pickup_id}
+                        title={trip.my_pickup.passenger_waiting_since ? "Tap to undo" : `Tap when you are at the pickup point to tell ${trip.driver.name.split(" ")[0]}`}>
+                        {trip.my_pickup.passenger_waiting_since
+                          ? `⏳ Waiting for captain · ${trip.driver.name.split(" ")[0]} knows · since ${shortTime(trip.my_pickup.passenger_waiting_since)}`
+                          : "Waiting for captain · tap when you're here"}</button>
+                    : <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span>}</div>}
             </section>
             <section className="employee-trip-details"><div className="employee-section-title"><span className="employee-section-icon vehicle-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 16v-4.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.7" r="1" fill="currentColor" /><circle cx="16" cy="13.7" r="1" fill="currentColor" /></svg></span><div><span className="eyebrow">YOUR RIDE</span><h3>{trip.vehicle.name}</h3></div></div>
 
