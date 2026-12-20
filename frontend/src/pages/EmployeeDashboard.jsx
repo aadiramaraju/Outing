@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { apiRequest, getStoredSession } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { clockTime, isPaused, toPoint, useNow } from "../lib/tracking.js";
+import { clockTime, directionsUrl, isPaused, toPoint, useNow } from "../lib/tracking.js";
 import ArrivalEstimate from "../components/ArrivalEstimate.jsx";
 import "../employee.css";
 import "../live-map.css";
@@ -196,7 +196,7 @@ export default function EmployeeDashboard() {
       {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your outing…</p></section> : trips.length ? <div className="employee-trip-list">
         {trips.map((trip) => <article className="employee-trip-card" key={trip.outing.id}>
           <div className="employee-trip-head"><div><span className="eyebrow">{trip.outing.date}{trip.outing.departure_time ? ` · DEPARTURE ${new Date(trip.outing.departure_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</span>
-            <h2>{trip.outing.name}</h2>{trip.outing.destination && <p>{trip.outing.destination}</p>}</div>
+            <h2>{trip.outing.name}</h2>{trip.outing.destination && <p>{trip.outing.destination} <a className="dest-navigate" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</a></p>}</div>
             <div className="employee-trip-status">
               {trip.trip_status === "active"
                 ? <Link className="map-shortcut is-live" to={mapPath}><i className="live-dot" />Track your captain <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>

@@ -124,7 +124,7 @@ class MyOutingView(APIView):
                 "outing_vehicle_id": assignment.pk,
                 "outing": {
                     "id": outing.id, "name": outing.name, "date": outing.date,
-                    "destination": outing.destination, "departure_location": outing.departure_location,
+                    "destination": outing.destination, "destination_latitude": outing.destination_latitude, "destination_longitude": outing.destination_longitude, "departure_location": outing.departure_location,
                     "departure_time": outing.departure_time, "expected_return_time": outing.expected_return_time,
                     "status": outing.status,
                 },
