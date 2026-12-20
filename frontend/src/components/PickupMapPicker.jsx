@@ -136,7 +136,7 @@ async function searchPlaces(rawText, near, wantsStation = false) {
   return nearby.slice(0, 6);
 }
 
-async function addressAt([lat, lng]) {
+export async function addressAt([lat, lng]) {
   try {
     const data = await getJson(`${PHOTON}/reverse?lang=en&lat=${lat}&lon=${lng}`);
     const label = photonLabel(data.features?.[0]?.properties);

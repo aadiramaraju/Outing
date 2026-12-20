@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { apiRequest } from "../api/client.js";
-import PickupMapPicker from "../components/PickupMapPicker.jsx";
+import PickupMapPicker, { addressAt } from "../components/PickupMapPicker.jsx";
 import SearchSelect from "../components/SearchSelect.jsx";
 
 const configs = {
@@ -55,6 +55,9 @@ function PlaceField({ field, values, setValues }) {
   const lat = values[field.latName] ?? "";
   const lng = values[field.lngName] ?? "";
   const [showCoords, setShowCoords] = useState(lat !== "" || lng !== "");
+  const [lookup, setLookup] = useState(null); // { state: "busy" | "found" | "none", name }
+  const typedCoords = useRef(false); // true when the numbers were typed, not set from the map
+  const autoName = useRef(""); // the name we filled in last, so we may replace it but never the admin's own
   const set = (patch) => setValues((current) => ({ ...current, ...patch }));
   const validLat = lat !== "" && Number.isFinite(Number(lat)) && Math.abs(Number(lat)) <= 90;
   const validLng = lng !== "" && Number.isFinite(Number(lng)) && Math.abs(Number(lng)) <= 180;
@@ -64,8 +67,31 @@ function PlaceField({ field, values, setValues }) {
   // Pasting "17.4435, 78.3772" (as Google Maps copies it) into either box fills both.
   const pasteBoth = (event) => {
     const match = event.clipboardData.getData("text").match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
-    if (match) { event.preventDefault(); set({ [field.latName]: match[1], [field.lngName]: match[2] }); }
+    if (match) { event.preventDefault(); typedCoords.current = true; set({ [field.latName]: match[1], [field.lngName]: match[2] }); }
   };
+  const typeCoord = (name) => (event) => { typedCoords.current = true; set({ [name]: event.target.value.trim() }); };
+
+  // Typed latitude/longitude: look up the place there and use its name as the destination.
+  useEffect(() => {
+    if (!typedCoords.current || !hasPoint) { setLookup(null); return undefined; }
+    let cancelled = false;
+    setLookup({ state: "busy" });
+    const timer = window.setTimeout(async () => {
+      let name = "";
+      try { name = (await addressAt([Number(lat), Number(lng)])) || ""; } catch { /* no name found */ }
+      if (cancelled) return;
+      if (!name) { setLookup({ state: "none" }); return; }
+      setValues((current) => {
+        const existing = (current[field.name] || "").trim();
+        if (existing && existing !== autoName.current) return current; // keep a name the admin typed
+        autoName.current = name;
+        return { ...current, [field.name]: name };
+      });
+      setLookup({ state: "found", name });
+    }, 700);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [lat, lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  const currentName = (values[field.name] || "").trim();
   return <div className="resource-field field-full place-field">
     <span>{field.label}</span>
     <div className="place-row">
@@ -76,13 +102,17 @@ function PlaceField({ field, values, setValues }) {
     {!showCoords && !hasPoint ? <button type="button" className="place-coords-toggle" onClick={() => setShowCoords(true)}>Can't find it on the map? Enter latitude &amp; longitude (optional)</button> : <>
     <div className="place-coords">
       <label><small>Latitude (optional)</small><input inputMode="decimal" value={lat} placeholder="17.4435" onPaste={pasteBoth}
-        onChange={(event) => set({ [field.latName]: event.target.value.trim() })} /></label>
+        onChange={typeCoord(field.latName)} /></label>
       <label><small>Longitude (optional)</small><input inputMode="decimal" value={lng} placeholder="78.3772" onPaste={pasteBoth}
-        onChange={(event) => set({ [field.lngName]: event.target.value.trim() })} /></label>
+        onChange={typeCoord(field.lngName)} /></label>
       {(lat !== "" || lng !== "") && <button type="button" className="place-clear" onClick={() => set({ [field.latName]: "", [field.lngName]: "" })}>Clear</button>}
     </div>
     {badNumber ? <p className="place-note place-error">These numbers don't look right, so no map point will be saved. The outing still saves.</p>
       : halfFilled ? <p className="place-note place-error">Only one number is filled, so no map point will be saved. The outing still saves.</p>
+      : hasPoint && lookup?.state === "busy" ? <p className="place-note">Finding the place at these numbers…</p>
+      : hasPoint && lookup?.state === "found" && lookup.name !== currentName ? <p className="place-note">Place here: <b>{lookup.name}</b> ·{" "}
+        <button type="button" className="place-use-name" onClick={() => { autoName.current = lookup.name; set({ [field.name]: lookup.name }); }}>Use this name</button></p>
+      : hasPoint && lookup?.state === "none" ? <p className="place-note">Location set, but the free map has no name here. Type the destination name above · <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer">check it in Google Maps</a></p>
       : hasPoint ? <p className="place-note">Location set · <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer">check it in Google Maps</a></p>
       : <p className="place-note">Optional. Copy the numbers from Google Maps (like 17.4435, 78.3772) and paste them into Latitude.</p>}
     </>}
@@ -92,6 +122,7 @@ function PlaceField({ field, values, setValues }) {
       onClose={() => setPicking(false)}
       onPick={(picked) => {
         setPicking(false);
+        typedCoords.current = false; setLookup(null);
         if (!picked) { set({ [field.latName]: "", [field.lngName]: "" }); return; }
         set({ [field.latName]: String(picked.latitude), [field.lngName]: String(picked.longitude), ...(picked.address ? { [field.name]: picked.address } : {}) });
       }} />}
