@@ -231,7 +231,7 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
               {driveCars.length > 0 && <optgroup label="Captain">{driveCars.map((vehicle) => <option key={vehicle.id} value={`d:${vehicle.id}`}>
                 🚐 Captain of {vehicle.name}</option>)}</optgroup>}
             </select>
-            {seat ? <button type="button" className="seat-remove" onClick={() => choose(id, "")} title={`Take ${personName(employee)} out of ${vehicleById.get(seat.vehicleId)?.name || "the car"}`}>Remove from car</button> : <span />}
+            {seat ? <button type="button" className="seat-remove" onClick={() => choose(id, "")} title={`Take ${personName(employee)} out of ${vehicleById.get(seat.vehicleId)?.name || "the car"}`}>✕ Remove</button> : <span />}
             <span className="seat-pickup">{changed(id) ? "Not saved yet" : seat?.role === "driver" ? "Captain" : pickup ? (pickup.hasPickup ? "Pickup set" : "No pickup yet") : ""}</span></li>;
         })}</ul>}
       {needDriver.length > 0 && <p className="place-note place-error">{needDriver.map((vehicle) => vehicle.name).join(", ")} {needDriver.length === 1 ? "has" : "have"} passengers but no captain. Choose a captain.</p>}
