@@ -39,6 +39,13 @@ function formatTime(value) {
   return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+// "2026-12-31" → "Thu, 31 Dec 2026"
+function niceDate(value) {
+  if (!value) return "";
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
 export default function DriverDashboard() {
   const { user, signOut } = useAuth();
   const [trips, setTrips] = useState([]);
@@ -383,91 +390,103 @@ export default function DriverDashboard() {
           : trips.length === 0 ? <section className="empty-panel"><div className="empty-icon">↗︎</div>
             <span className="eyebrow">NOT A CAPTAIN RIGHT NOW</span><h2>You are not the captain of any car.</h2>
             <p>When the admin makes you captain of a car, it appears here with your passengers' pickups and the button to share live location.</p></section>
-            : <div className="driver-trip-list">{trips.map((trip) => {
+            : <div className="driver-trip-list cap-list">{trips.map((trip) => {
               const isSharing = sharingTrip === trip.outing_vehicle_id;
               const isActive = trip.trip_status === "active";
                             const activeElsewhere = trips.some((item) => item.trip_status === "active" && item.outing_vehicle_id !== trip.outing_vehicle_id);
               const busy = workingTrip === trip.outing_vehicle_id;
-              return <article className="driver-trip-card" key={trip.outing_vehicle_id}>
-                <div className="trip-card-head">
-                  <div><span className="eyebrow">{trip.outing.date}{trip.outing.departure_time ? ` · ${formatTime(trip.outing.departure_time)}` : ""}</span><h2>{trip.outing.name}</h2></div>
-                  <div className={`location-switch-card head-switch${isSharing ? " is-on" : ""}`}>
-                    <div className="location-switch-text">
-                      <strong>Live location</strong>
-                      <small>{busy ? "Getting your location…" : isSharing ? (lastSentAt ? `On · ${formatTime(lastSentAt)}` : "On") : activeElsewhere ? "On for your other car" : "Off"}</small>
-                    </div>
-                    <button type="button" role="switch" aria-checked={isSharing} aria-label="Live location"
-                      className={`location-switch${isSharing ? " is-on" : ""}`} disabled={busy || (activeElsewhere && !isSharing)}
-                      onClick={() => (isSharing ? turnOff(trip) : turnOn(trip))}>
-                      <span className="location-switch-knob">{busy ? <span className="spinner" /> : null}</span>
-                      <span className="location-switch-label">{isSharing ? "ON" : "OFF"}</span>
-                    </button>
+              const tripRoute = route && route.tripId === trip.outing_vehicle_id ? route : null;
+              const routeUrl = tripRoute ? fullRouteUrl(tripRoute.origin, tripRoute.plan) : null;
+              const waitingCount = trip.passengers.filter((passenger) => passenger.pickup_status === "waiting").length;
+              const doneCount = trip.passengers.length - waitingCount;
+              const destPoint = toPoint(trip.outing.destination_latitude, trip.outing.destination_longitude);
+              // Waiting passengers in the suggested order, then unpinned ones, then those already done.
+              const rank = (passenger, index) => {
+                if (passenger.pickup_status !== "waiting") return 1000 + index;
+                const stop = tripRoute?.byPickup.get(passenger.pickup_id);
+                return stop ? stop.order : 500 + index;
+              };
+              const ordered = trip.passengers.map((passenger, index) => ({ passenger, rank: rank(passenger, index) })).sort((a, b) => a.rank - b.rank)
+                .map(({ passenger }) => ({ passenger, stop: tripRoute?.byPickup.get(passenger.pickup_id) }));
+              return <article className="trip-ticket cap-ticket" key={trip.outing_vehicle_id}>
+                <header className="tt-hero">
+                  <span className="tt-date">{niceDate(trip.outing.date)}{trip.outing.departure_time ? ` · leaves ${formatTime(trip.outing.departure_time)}` : ""}</span>
+                  <h2>{trip.outing.name}</h2>
+                  {trip.outing.destination && <p className="tt-dest"><span>{trip.outing.destination}</span>
+                    {destPoint ? <button type="button" className="tt-nav" onClick={() => askNavigation(trip, "dest", destPoint, trip.outing.destination)}><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>Navigate</button>
+                      : <a className="tt-nav" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>Google Maps</a>}</p>}
+                </header>
+
+                <div className={`cap-live${isSharing ? " is-on" : ""}`}>
+                  <span className={`cap-live-dot${isSharing ? " live-dot" : ""}`} />
+                  <div className="cap-live-text"><strong>{isSharing ? "Sharing your live location" : "Live location is off"}</strong>
+                    <small>{busy ? "Getting your location…" : isSharing ? `Passengers can see your car${lastSentAt ? ` · updated ${formatTime(lastSentAt)}` : ""}` : activeElsewhere ? "It's on for your other car" : "Turn it on when you start driving"}</small></div>
+                  <button type="button" role="switch" aria-checked={isSharing} aria-label="Live location"
+                    className={`location-switch${isSharing ? " is-on" : ""}`} disabled={busy || (activeElsewhere && !isSharing)}
+                    onClick={() => (isSharing ? turnOff(trip) : turnOn(trip))}>
+                    <span className="location-switch-knob">{busy ? <span className="spinner" /> : null}</span>
+                    <span className="location-switch-label">{isSharing ? "ON" : "OFF"}</span>
+                  </button>
+                </div>
+
+                <div className="tt-rows">
+                  <div className="tt-row">
+                    <span className="tt-icon tt-icon-car"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 16v-4.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.7" r="1" fill="currentColor" /><circle cx="16" cy="13.7" r="1" fill="currentColor" /></svg></span>
+                    <div className="tt-text"><small>Your car</small><strong>{trip.vehicle.name}{trip.vehicle.plate_number && <span className="tt-plate">{trip.vehicle.plate_number}</span>}</strong>
+                      <span className="tt-sub">{trip.passengers.length} passenger{trip.passengers.length === 1 ? "" : "s"}{trip.passengers.length ? ` · ${doneCount} picked up` : ""}</span></div>
                   </div>
+                  {(trip.outing.departure_location || trip.outing.expected_return_time) && <div className="tt-row">
+                    <span className="tt-icon tt-icon-pin"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></span>
+                    <div className="tt-text">{trip.outing.departure_location && <><small>Leaving from</small><strong>{trip.outing.departure_location}</strong></>}
+                      {trip.outing.expected_return_time && <span className="tt-sub">Back by {formatTime(trip.outing.expected_return_time)}</span>}</div>
+                  </div>}
                 </div>
-                <div className="driver-trip-grid">
-                  <section className="driver-trip-main">
-                    {trip.outing.destination && <div className="destination-block"><span className="trip-route-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><small>DESTINATION</small><strong>{trip.outing.destination}</strong>{toPoint(trip.outing.destination_latitude, trip.outing.destination_longitude) ? <button type="button" className="dest-navigate" onClick={() => askNavigation(trip, "dest", toPoint(trip.outing.destination_latitude, trip.outing.destination_longitude), trip.outing.destination)}><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</button> : <a className="dest-navigate" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Google Maps</a>}</div></div>}
-                    <div className="driver-info-grid">
-                      <div><small>CAR</small><strong>{trip.vehicle.name}</strong></div>
-                      <div><small>PASSENGERS</small><strong>{trip.passengers.length}</strong></div>
-                      {(trip.outing.departure_location || trip.outing.departure_time) && <div><small>DEPARTURE FROM</small><strong>{trip.outing.departure_location || "—"}</strong>{trip.outing.departure_time && <span>{formatTime(trip.outing.departure_time)}</span>}</div>}
-                      {trip.outing.expected_return_time && <div><small>EXPECTED RETURN</small><strong>{formatTime(trip.outing.expected_return_time)}</strong></div>}
-                    </div>
 
-                    <div className="passenger-section">
-                      <div className="section-heading"><h3>Passenger pickups</h3><span>{trip.passengers.length} {trip.passengers.length === 1 ? "passenger" : "passengers"}</span></div>
-                      {(() => {
-                        const tripRoute = route && route.tripId === trip.outing_vehicle_id ? route : null;
-                        const url = tripRoute ? fullRouteUrl(tripRoute.origin, tripRoute.plan) : null;
-                        const waitingCount = trip.passengers.filter((passenger) => passenger.pickup_status === "waiting").length;
-                        if (!waitingCount) return null;
-                        if (!tripRoute) return <p className="route-hint">{sharingTrip === trip.outing_vehicle_id ? "Working out the best pickup order…" : "Turn on live location to see the best pickup order."}</p>;
-                        return <div className="route-summary">
-                          <div><strong>Best pickup order</strong><span>{tripRoute.plan.length ? `About ${tripRoute.plan[tripRoute.plan.length - 1].totalKm.toFixed(1)} km to collect everyone · ${timeRange(tripRoute.plan[tripRoute.plan.length - 1].etaMinutes)}` : "Pin pickups on the map to plan the order"}</span></div>
-                          {url && <a className="route-open" href={url} target="_blank" rel="noreferrer">Open full route</a>}
-                        </div>;
-                      })()}
-                      {trip.passengers.length ? <div className="pickup-list">{(() => {
-                        // Waiting passengers in the suggested order, then unpinned ones, then those already done.
-                        const tripRoute = route && route.tripId === trip.outing_vehicle_id ? route : null;
-                        const rank = (passenger, index) => {
-                          if (passenger.pickup_status !== "waiting") return 1000 + index;
-                          const stop = tripRoute?.byPickup.get(passenger.pickup_id);
-                          return stop ? stop.order : 500 + index;
-                        };
-                        return trip.passengers.map((passenger, index) => ({ passenger, rank: rank(passenger, index) })).sort((a, b) => a.rank - b.rank)
-                          .map(({ passenger }) => ({ passenger, stop: tripRoute?.byPickup.get(passenger.pickup_id) }));
-                      })().map(({ passenger, stop }, index) => <div className={`pickup-row${stop?.order === 1 ? " is-next" : ""}${passenger.pickup_status === "waiting" && passenger.passenger_waiting_since ? " is-them-waiting" : ""}`} key={passenger.pickup_id ?? `${passenger.name}-${index}`}>
-                        <span className="pickup-index">{index + 1}</span>
-                        <div className="pickup-person"><strong>{passenger.name}{stop?.order === 1 && <em className="next-tag">NEXT</em>}</strong>
-                          {stop && <b className="route-distance">{stop.order === 1 ? `${stop.legKm.toFixed(1)} km from you` : `+${stop.legKm.toFixed(1)} km after previous`}</b>}
-                          {passenger.pickup_status === "waiting" && passenger.passenger_waiting_since && <b className="wait-signal is-them">⏳ {passenger.name.split(" ")[0]} is at the pickup point, waiting for you · since {formatTime(passenger.passenger_waiting_since)}</b>}
-                          {passenger.pickup_status === "waiting" && passenger.captain_waiting_since && <b className="wait-signal is-you">🚐 {passenger.name.split(" ")[0]} can see you are waiting at the pickup point · since {formatTime(passenger.captain_waiting_since)}</b>}
-                          {!stop && passenger.pickup_status === "waiting" && !passenger.pickup_latitude && <b className="route-distance no-pin">No map pin · not in the order</b>}<span>{passenger.pickup_address || (passenger.pickup_latitude ? "Pinned on map" : "No pickup point set")}</span>
-                          {passenger.pickup_status === "waiting" && (toPoint(passenger.pickup_latitude, passenger.pickup_longitude)
-                            ? <button type="button" className="navigate-button" onClick={() => askNavigation(trip, `p${passenger.pickup_id}`, toPoint(passenger.pickup_latitude, passenger.pickup_longitude), passenger.pickup_address)}>
-                              <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</button>
-                            : directionsUrl(null, null, passenger.pickup_address) && <a className="navigate-button" href={directionsUrl(null, null, passenger.pickup_address)} target="_blank" rel="noreferrer">
-                              <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Google Maps</a>)}</div>
-                        {passenger.pickup_time && <div className="pickup-time"><small>PICKUP</small><strong>{formatTime(passenger.pickup_time)}</strong></div>}
-                        <div className="pickup-state">
-                          <div className="pickup-segment" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
-                            {[["waiting", "Waiting"], ["picked_up", "Picked up"]].map(([value, label]) => {
-                              // Waiting is lit only once the captain says they are at this pickup point.
-                              const selected = value === "waiting" ? passenger.pickup_status === "waiting" && Boolean(passenger.captain_waiting_since) : passenger.pickup_status === value;
-                              return <button key={value} type="button" role="radio" aria-checked={selected}
-                                className={`seg-${value}${selected ? " is-selected" : ""}`}
-                                title={value === "waiting" ? (selected ? "Tap again if you are not at the pickup point" : `Tell ${passenger.name.split(" ")[0]} you are at the pickup point, waiting`) : undefined}
-                                disabled={workingPickup === passenger.pickup_id}
-                                onClick={() => (value === "waiting" || passenger.pickup_status !== value) && updatePickup(trip, passenger, value)}>{label}</button>; })}
-                          </div>
+                <section className="cap-pickups">
+                  <div className="cap-pickups-head"><h3>Pickups</h3>{trip.passengers.length > 0 && <span>{doneCount} of {trip.passengers.length} done</span>}</div>
+                  {trip.passengers.length > 0 && <div className="cap-progress" aria-hidden="true"><i style={{ width: `${(doneCount / trip.passengers.length) * 100}%` }} /></div>}
+                  {waitingCount > 0 && (!tripRoute
+                    ? <p className="cap-hint">{isSharing ? "Working out the best pickup order…" : "Turn on live location to get the best pickup order."}</p>
+                    : <div className="cap-route"><div><strong>Best pickup order</strong>
+                        <span>{tripRoute.plan.length ? `About ${tripRoute.plan[tripRoute.plan.length - 1].totalKm.toFixed(1)} km · ${timeRange(tripRoute.plan[tripRoute.plan.length - 1].etaMinutes)}` : "Pin pickups on the map to plan the order"}</span></div>
+                        {routeUrl && <a href={routeUrl} target="_blank" rel="noreferrer">Full route</a>}</div>)}
+                  {trip.passengers.length ? <ol className="cap-stops">{ordered.map(({ passenger, stop }, index) => {
+                    const first = passenger.name.split(" ")[0];
+                    const point = toPoint(passenger.pickup_latitude, passenger.pickup_longitude);
+                    const done = passenger.pickup_status !== "waiting";
+                    const googleUrl = !point && directionsUrl(null, null, passenger.pickup_address);
+                    return <li key={passenger.pickup_id ?? `${passenger.name}-${index}`}
+                      className={`cap-stop${stop?.order === 1 ? " is-next" : ""}${done ? " is-done" : ""}${!done && passenger.passenger_waiting_since ? " is-them-waiting" : ""}`}>
+                      <div className="cap-stop-top">
+                        <span className="cap-num">{done ? "✓" : index + 1}</span>
+                        <div className="cap-who"><strong>{passenger.name}{stop?.order === 1 && !done && <em>NEXT</em>}</strong>
+                          <span className="cap-where">{passenger.pickup_address || (point ? "Pinned on map" : "No pickup point set")}</span>
+                          {!done && stop && <small>{stop.order === 1 ? `${stop.legKm.toFixed(1)} km from you` : `+${stop.legKm.toFixed(1)} km after the previous stop`}</small>}
+                          {!done && !stop && !point && passenger.pickup_address && <small>Not pinned on the map, so it isn't in the order</small>}
                         </div>
-                      </div>)}</div> : <p className="no-passengers">No passengers assigned yet.</p>}
-                    </div>
-                    <p className="gps-note">Keep OutingMate open while driving for steady GPS updates.</p>
-                  </section>
-
-                </div>
+                        {passenger.pickup_time && <div className="cap-time"><small>Pickup</small><strong>{formatTime(passenger.pickup_time)}</strong></div>}
+                      </div>
+                      {!done && passenger.passenger_waiting_since && <p className="cap-signal is-them">⏳ {first} is at the pickup point, waiting · since {formatTime(passenger.passenger_waiting_since)}</p>}
+                      {!done && passenger.captain_waiting_since && <p className="cap-signal is-you">🚐 {first} knows you're waiting at the pickup point · since {formatTime(passenger.captain_waiting_since)}</p>}
+                      <div className="cap-actions">
+                        {!done && (point
+                          ? <button type="button" className="cap-nav" onClick={() => askNavigation(trip, `p${passenger.pickup_id}`, point, passenger.pickup_address)}><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>Navigate</button>
+                          : googleUrl && <a className="cap-nav" href={googleUrl} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>Maps</a>)}
+                        <div className="cap-seg" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
+                          {[["waiting", "I'm here, waiting"], ["picked_up", "Picked up"]].map(([value, label]) => {
+                            // "Waiting" is lit only once the captain says they are at this pickup point.
+                            const selected = value === "waiting" ? !done && Boolean(passenger.captain_waiting_since) : passenger.pickup_status === value;
+                            return <button key={value} type="button" role="radio" aria-checked={selected}
+                              className={`seg-${value}${selected ? " is-selected" : ""}`}
+                              title={value === "waiting" ? (selected ? "Tap again if you are not at the pickup point" : `Tell ${first} you are at the pickup point, waiting`) : undefined}
+                              disabled={workingPickup === passenger.pickup_id}
+                              onClick={() => (value === "waiting" || passenger.pickup_status !== value) && updatePickup(trip, passenger, value)}>{label}</button>; })}
+                        </div>
+                      </div>
+                    </li>;
+                  })}</ol> : <p className="cap-hint">No passengers in your car yet.</p>}
+                </section>
+                <p className="cap-note">Keep OutingMate open while driving so your location keeps updating.</p>
               </article>;
             })}</div>}
       </section>
