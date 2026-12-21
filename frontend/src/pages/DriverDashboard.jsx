@@ -339,6 +339,11 @@ export default function DriverDashboard() {
 
   // In-app navigation: the captain stays in this app, so live location keeps being shared.
   const [nav, setNav] = useState(null); // { tripId, startId }
+  const [navChoice, setNavChoice] = useState(null); // { trip, startId, googleUrl }: asking in-app or Google Maps
+  // Navigate asks first: navigation in this app (live location keeps sharing) or Google Maps (live traffic).
+  function askNavigation(trip, startId, point, address) {
+    setNavChoice({ trip, startId, googleUrl: directionsUrl(point?.[0], point?.[1], address) });
+  }
   function openNavigation(trip, startId) {
     if (sharingTrip !== trip.outing_vehicle_id && workingTrip !== trip.outing_vehicle_id) startTrip(trip); // turn live location on
     setNav({ tripId: trip.outing_vehicle_id, startId });
@@ -401,7 +406,7 @@ export default function DriverDashboard() {
                 </div>
                 <div className="driver-trip-grid">
                   <section className="driver-trip-main">
-                    {trip.outing.destination && <div className="destination-block"><span className="trip-route-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><small>DESTINATION</small><strong>{trip.outing.destination}</strong>{toPoint(trip.outing.destination_latitude, trip.outing.destination_longitude) ? <button type="button" className="dest-navigate" onClick={() => openNavigation(trip, "dest")}><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</button> : <a className="dest-navigate" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Google Maps</a>}</div></div>}
+                    {trip.outing.destination && <div className="destination-block"><span className="trip-route-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><small>DESTINATION</small><strong>{trip.outing.destination}</strong>{toPoint(trip.outing.destination_latitude, trip.outing.destination_longitude) ? <button type="button" className="dest-navigate" onClick={() => askNavigation(trip, "dest", toPoint(trip.outing.destination_latitude, trip.outing.destination_longitude), trip.outing.destination)}><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</button> : <a className="dest-navigate" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Google Maps</a>}</div></div>}
                     <div className="driver-info-grid">
                       <div><small>CAR</small><strong>{trip.vehicle.name}</strong></div>
                       <div><small>PASSENGERS</small><strong>{trip.passengers.length}</strong></div>
@@ -440,7 +445,7 @@ export default function DriverDashboard() {
                           {passenger.pickup_status === "waiting" && passenger.captain_waiting_since && <b className="wait-signal is-you">🚐 {passenger.name.split(" ")[0]} can see you are waiting at the pickup point · since {formatTime(passenger.captain_waiting_since)}</b>}
                           {!stop && passenger.pickup_status === "waiting" && !passenger.pickup_latitude && <b className="route-distance no-pin">No map pin · not in the order</b>}<span>{passenger.pickup_address || (passenger.pickup_latitude ? "Pinned on map" : "No pickup point set")}</span>
                           {passenger.pickup_status === "waiting" && (toPoint(passenger.pickup_latitude, passenger.pickup_longitude)
-                            ? <button type="button" className="navigate-button" onClick={() => openNavigation(trip, `p${passenger.pickup_id}`)}>
+                            ? <button type="button" className="navigate-button" onClick={() => askNavigation(trip, `p${passenger.pickup_id}`, toPoint(passenger.pickup_latitude, passenger.pickup_longitude), passenger.pickup_address)}>
                               <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</button>
                             : directionsUrl(null, null, passenger.pickup_address) && <a className="navigate-button" href={directionsUrl(null, null, passenger.pickup_address)} target="_blank" rel="noreferrer">
                               <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Google Maps</a>)}</div>
@@ -466,6 +471,16 @@ export default function DriverDashboard() {
               </article>;
             })}</div>}
       </section>
+    {navChoice && <div className="nav-choice-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setNavChoice(null); }}>
+      <div className="nav-choice" role="dialog" aria-label="Choose navigation">
+        <strong>How do you want to navigate?</strong>
+        <button type="button" className="nav-choice-option is-app" onClick={() => { openNavigation(navChoice.trip, navChoice.startId); setNavChoice(null); }}>
+          <b>🧭 Navigate in this app</b><span>Your live location keeps sharing with passengers. No live traffic.</span></button>
+        {navChoice.googleUrl && <a className="nav-choice-option" href={navChoice.googleUrl} target="_blank" rel="noreferrer" onClick={() => setNavChoice(null)}>
+          <b>🗺️ Open Google Maps</b><span>Live traffic and voice. Your live location pauses while you are in Google Maps.</span></a>}
+        <button type="button" className="nav-choice-cancel" onClick={() => setNavChoice(null)}>Cancel</button>
+      </div>
+    </div>}
     {navTrip && navStops.length > 0 && <InAppNavigation stops={navStops} startId={nav.startId} live={sharingTrip === navTrip.outing_vehicle_id}
         onWaiting={(stop) => updatePickup(navTrip, stop.passenger, "waiting")} onPickedUp={(stop) => updatePickup(navTrip, stop.passenger, "picked_up")}
         onClose={() => setNav(null)} />}
