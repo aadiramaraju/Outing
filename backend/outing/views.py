@@ -156,10 +156,21 @@ class MyOutingView(APIView):
 
 
 def complete_past_outings():
-    """An outing whose date has passed is completed automatically (cancelled ones stay cancelled)."""
-    Outing.objects.filter(is_deleted=False, date__lt=timezone.localdate()) \
+    """An outing whose date has passed is completed automatically (cancelled ones stay cancelled).
+    An outing is only Active on its own date: one marked Active before then goes back to Scheduled."""
+    today = timezone.localdate()
+    Outing.objects.filter(is_deleted=False, date__lt=today) \
         .exclude(status__in=[Outing.Status.COMPLETED, Outing.Status.CANCELLED]) \
         .update(status=Outing.Status.COMPLETED, updated_at=timezone.now())
+    Outing.objects.filter(is_deleted=False, date__gt=today, status=Outing.Status.ACTIVE) \
+        .update(status=Outing.Status.SCHEDULED, updated_at=timezone.now())
+
+
+def _activate_on_outing_day(outing):
+    """A captain is sharing live location: the outing turns Active, but only on the outing's own date."""
+    if outing.status == Outing.Status.SCHEDULED and outing.date == timezone.localdate():
+        outing.status = Outing.Status.ACTIVE
+        outing.save(update_fields=["status", "updated_at"])
 
 
 class AdminModelViewSet(viewsets.ModelViewSet):
@@ -424,9 +435,7 @@ class TripStartView(APIView):
                 trip.off_reason = ""
                 trip.save(update_fields=["status", "started_at", "stopped_at", "off_reason", "updated_at"])
                 VehicleLatestLocation.objects.filter(trip=trip).update(anchor_latitude=None, anchor_longitude=None, moved_at=None)
-                if assignment.outing.status == Outing.Status.SCHEDULED:
-                    assignment.outing.status = Outing.Status.ACTIVE
-                    assignment.outing.save(update_fields=["status", "updated_at"])
+            _activate_on_outing_day(assignment.outing)
         _broadcast_trip(trip)
         return Response({"status": trip.status, "started_at": trip.started_at}, status=200)
 
@@ -517,6 +526,8 @@ class LocationUpdateView(APIView):
                 else:
                     moved = {"anchor_latitude": data["latitude"], "anchor_longitude": data["longitude"], "moved_at": now}
                 VehicleLatestLocation.objects.update_or_create(trip=trip, defaults={**location_values, **moved})
+                # Location left on from the day before: the outing turns Active once its date arrives.
+                _activate_on_outing_day(trip.outing_vehicle.outing)
                 if settings.STORE_LOCATION_HISTORY:
                     VehicleLocation.objects.create(trip=trip, **location_values)
                 trip.refresh_from_db()
