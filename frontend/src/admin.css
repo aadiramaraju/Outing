@@ -183,3 +183,13 @@
 .finished-note{margin:4px 0 0;color:#8a96a3;font-size:12px}
 .table-view{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #bfe0f2;border-radius:7px;background:#eef7fd;color:#1f6aa5;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
 .table-view:hover{background:#e1f0fb}
+/* Outings: both lists share fixed, aligned columns; long text wraps to the next line */
+.outings-table{table-layout:fixed;width:100%;min-width:760px}
+.outings-table .oc-name{width:17%}
+.outings-table .oc-date{width:11%}
+.outings-table .oc-dest{width:32%}
+.outings-table .oc-coming{width:9%}
+.outings-table .oc-status{width:13%}
+.outings-table .oc-actions{width:18%}
+.outings-table td{white-space:normal;overflow-wrap:anywhere;vertical-align:middle;line-height:1.4}
+.outings-table .table-actions{flex-wrap:wrap}

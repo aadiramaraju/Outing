@@ -617,7 +617,9 @@ export default function AdminResourcePage() {
       const isFinished = (item) => resource === "outings" && item.status === "completed";
       const current = items.filter((item) => !isFinished(item));
       const finished = items.filter(isFinished);
-      const table = (rows, done) => <div className="admin-table-wrap"><table className="admin-table">
+      const table = (rows, done) => <div className="admin-table-wrap"><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
+        {/* Outings: the same fixed columns in both lists; long text wraps. */}
+        {resource === "outings" && <colgroup><col className="oc-name" /><col className="oc-date" /><col className="oc-dest" /><col className="oc-coming" /><col className="oc-status" /><col className="oc-actions" /></colgroup>}
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
         <tbody>{rows.map((item) => <tr key={item.id}>{config.columns.map((column) => <td key={column.key} className={["name", "registration_number", "employee_id"].includes(column.key) ? "table-primary" : ""}>{displayValue(item, column)}</td>)}
           <td><div className="table-actions">{resource === "outings" && <button type="button" className="table-view" onClick={() => { setViewing(item.id); window.scrollTo({ top: 0, behavior: "smooth" }); }} title="View cars, captains and passengers">
