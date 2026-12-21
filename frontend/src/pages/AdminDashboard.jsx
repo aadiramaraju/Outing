@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { apiRequest } from "../api/client.js";
+import { useAuth } from "../auth/AuthContext.jsx";
 
 const blankStats = { employees: 0, vehicles: 0, upcoming: 0, finished: 0 };
 
@@ -39,6 +40,8 @@ const count = (value) => (Array.isArray(value) ? value.length : 0);
 const isOpen = (outing) => !["completed", "cancelled"].includes(outing.status);
 
 export default function AdminDashboard() {
+  const { user } = useAuth();
+  const firstName = (user?.name || "").trim().split(" ")[0] || "admin";
   const [stats, setStats] = useState(blankStats);
   const [outings, setOutings] = useState([]);
   const [carsByOuting, setCarsByOuting] = useState(new Map());
@@ -105,7 +108,7 @@ export default function AdminDashboard() {
     <section className="ov-hero">
       <div className="ov-hero-text">
         <span className="ov-today">{today}</span>
-        <h1>{greeting()}, admin</h1>
+        <h1>{greeting()}, {firstName}</h1>
         <p>{loading ? "Loading the latest picture…" : upcoming.length
           ? `${upcoming.length} outing${upcoming.length === 1 ? "" : "s"} coming up.`
           : "No outings planned yet. Create one to get started."}</p>
