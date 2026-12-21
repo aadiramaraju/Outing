@@ -42,40 +42,49 @@ export default function OutingSummary({ outing, onClose }) {
     const notInCar = coming.filter((id) => !seated.has(id)).map((id) => employeeById.get(id)).filter(Boolean);
     const people = cars.reduce((sum, car) => sum + 1 + car.riders.length, 0);
 
+    const seats = cars.reduce((sum, car) => sum + (car.vehicle?.seat_capacity || 5), 0);
+    const pickedUp = cars.reduce((sum, car) => sum + car.riders.filter((rider) => rider.pickup_status === "picked_up").length, 0);
+    const riderCount = people - cars.length;
     body = <>
-      <div className="os-facts">
-        <div><b>{cars.length}</b><span>{cars.length === 1 ? "car" : "cars"}</span></div>
-        <div><b>{people}</b><span>{finished ? "people went" : "people in cars"}</span></div>
-        <div><b>{coming.length || "—"}</b><span>marked coming</span></div>
-        {!finished && <div className={notInCar.length ? "is-warn" : ""}><b>{notInCar.length}</b><span>not in a car yet</span></div>}
-      </div>
+      <p className="os-sentence">
+        {cars.length ? <><b>{cars.length}</b> {cars.length === 1 ? "car" : "cars"} with <b>{people}</b> {people === 1 ? "person" : "people"} ({cars.length} {cars.length === 1 ? "captain" : "captains"}, {riderCount} {riderCount === 1 ? "passenger" : "passengers"}) using <b>{people}</b> of {seats} seats.</> : "No cars were set up for this outing."}
+        {coming.length > 0 && <> <b>{coming.length}</b> marked coming.</>}
+        {finished && riderCount > 0 && <> <b>{pickedUp}</b> of {riderCount} passengers were picked up.</>}
+        {!finished && notInCar.length > 0 && <span className="os-warn"> {notInCar.length} not in a car yet.</span>}
+      </p>
 
-      {!cars.length ? <p className="os-muted">No cars were set up for this outing.</p> : <div className="os-cars">
-        {cars.map((car) => <section className="os-car" key={car.id}>
-          <header>
-            <div><strong>🚐 {car.vehicle?.name || "Car"}</strong>{car.vehicle?.plate_number && <small>{car.vehicle.plate_number}</small>}</div>
-            <span>{car.riders.length + 1}/{car.vehicle?.seat_capacity || 5} seats</span>
-          </header>
-          <p className="os-captain"><em>Captain</em>{car.captain}</p>
-          {car.riders.length ? <ol className="os-riders">{car.riders.map((rider) => <li key={rider.id}>
-            <b>{nameOf(rider.person)}</b>
-            <small>{rider.pickup_address || "No pickup point"}{rider.pickup_time ? ` · ${time(rider.pickup_time)}` : ""}</small>
-            {finished && <i className={rider.pickup_status === "picked_up" ? "is-done" : ""}>{rider.pickup_status === "picked_up" ? "Picked up" : "Not picked up"}</i>}
-          </li>)}</ol> : <p className="os-muted">No passengers.</p>}
-        </section>)}
-      </div>}
+      {cars.length > 0 && <div className="os-table-wrap"><table className="os-table">
+        <colgroup><col className="os-c-no" /><col className="os-c-name" /><col className="os-c-pickup" /><col className="os-c-time" /><col className="os-c-state" /></colgroup>
+        <thead><tr><th>#</th><th>Person</th><th>Pickup point</th><th>Time</th><th>{finished ? "Picked up" : "Role"}</th></tr></thead>
+        {cars.map((car) => <tbody key={car.id}>
+          <tr className="os-car-row"><td colSpan={5}>
+            <span className="os-car-name">{car.vehicle?.name || "Car"}</span>
+            {car.vehicle?.plate_number && <span className="os-plate">{car.vehicle.plate_number}</span>}
+            <span className="os-seats">{car.riders.length + 1} / {car.vehicle?.seat_capacity || 5} seats</span>
+          </td></tr>
+          <tr className="os-captain-row"><td className="os-no">–</td><td><b>{car.captain}</b></td><td className="os-dim">Drives the car</td><td className="os-dim">—</td>
+            <td><span className="os-tag is-captain">Captain</span></td></tr>
+          {car.riders.map((rider, index) => <tr key={rider.id}>
+            <td className="os-no">{index + 1}</td>
+            <td><b>{nameOf(rider.person)}</b>{rider.person?.employee_id && <small>{rider.person.employee_id}</small>}</td>
+            <td className={rider.pickup_address ? "" : "os-dim"}>{rider.pickup_address || "Not set"}</td>
+            <td className={rider.pickup_time ? "" : "os-dim"}>{rider.pickup_time ? time(rider.pickup_time) : "—"}</td>
+            <td>{finished ? <span className={`os-tag ${rider.pickup_status === "picked_up" ? "is-yes" : "is-no"}`}>{rider.pickup_status === "picked_up" ? "Yes" : "No"}</span>
+              : <span className="os-tag">Passenger</span>}</td>
+          </tr>)}
+          {!car.riders.length && <tr><td /><td colSpan={4} className="os-dim">No passengers</td></tr>}
+        </tbody>)}
+      </table></div>}
 
-      {!finished && notInCar.length > 0 && <div className="os-left"><strong>Coming, but not in a car yet</strong>
-        <div>{notInCar.map((person) => <span key={person.id}>{nameOf(person)}</span>)}</div></div>}
+      {!finished && notInCar.length > 0 && <p className="os-left"><b>Not in a car yet:</b> {notInCar.map(nameOf).join(", ")}</p>}
     </>;
   }
 
   return <div className="os">
     <div className="os-head">
       <div>
-        <span className={`admin-status admin-status-${outing.status}`}>{finished ? "Finished trip" : outing.status}</span>
-        <h2>{outing.name}</h2>
-        <p>📅 {longDate(outing.date)}{outing.destination ? <> &nbsp;·&nbsp; 📍 {outing.destination}</> : null}</p>
+        <h2>{outing.name} <span className={`admin-status admin-status-${outing.status}`}>{finished ? "Finished" : outing.status}</span></h2>
+        <p><span>{longDate(outing.date)}</span>{outing.destination && <span>{outing.destination}</span>}</p>
       </div>
       <button type="button" className="panel-close" onClick={onClose} aria-label="Close">×</button>
     </div>

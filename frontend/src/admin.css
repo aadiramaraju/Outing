@@ -193,32 +193,32 @@
 .outings-table .oc-actions{width:18%}
 .outings-table td{white-space:normal;overflow-wrap:anywhere;vertical-align:middle;line-height:1.4}
 .outings-table .table-actions{flex-wrap:wrap}
-/* Outings → View: simple trip summary */
-.os-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.os-head h2{margin:8px 0 4px;color:#1f2d3a;font-size:22px}
-.os-head p{margin:0;color:#5f6c7b;font-size:13px}
-.os-facts{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
-.os-facts div{display:flex;align-items:baseline;gap:6px;padding:8px 14px;border-radius:10px;background:#f1f6f5}
-.os-facts b{color:#1f2d3a;font-size:18px}
-.os-facts span{color:#5f6c7b;font-size:12px;font-weight:600}
-.os-facts .is-warn{background:#fff4dc}.os-facts .is-warn b{color:#9a6a12}
-.os-cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
-.os-car{padding:12px 14px;border:1px solid #e3e8ec;border-radius:12px;background:#fff}
-.os-car header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.os-car header strong{color:#26394a;font-size:14px}
-.os-car header small{margin-left:8px;color:#8a96a3;font-size:11px;font-weight:700}
-.os-car header>span{padding:2px 8px;border-radius:999px;background:#e4f1ed;color:#2b625a;font-size:11px;font-weight:800}
-.os-captain{margin:10px 0 6px;color:#26394a;font-size:13px;font-weight:700}
-.os-captain em{margin-right:8px;padding:2px 7px;border-radius:5px;background:#148075;color:#fff;font-size:10px;font-style:normal;letter-spacing:.04em;text-transform:uppercase}
-.os-riders{display:grid;gap:6px;margin:0;padding:0 0 0 18px;color:#8a96a3;font-size:12px}
-.os-riders li{padding-left:2px}
-.os-riders b{display:block;color:#334254;font-size:13px}
-.os-riders small{display:block;color:#7d8a97;font-size:11.5px;line-height:1.35}
-.os-riders i{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:5px;background:#fdecea;color:#b23b30;font-size:10.5px;font-style:normal;font-weight:700}
-.os-riders i.is-done{background:#e4f1ed;color:#2b625a}
-.os-left{margin-top:14px;padding:12px 14px;border-radius:12px;background:#fffaf0}
-.os-left strong{color:#7a4f00;font-size:13px}
-.os-left div{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.os-left span{padding:3px 10px;border:1px solid #f0dcae;border-radius:999px;background:#fff;color:#5f4a1a;font-size:12px}
+/* Outings → View: trip summary as one table */
+.os-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #eef1f4}
+.os-head h2{display:flex;align-items:center;gap:10px;margin:0;color:#1f2d3a;font-size:20px}
+.os-head h2 .admin-status{font-size:11px}
+.os-head p{display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0 0;color:#5f6c7b;font-size:13px}
+.os-sentence{margin:14px 0;color:#4a5866;font-size:13.5px;line-height:1.6}
+.os-sentence b{color:#1f2d3a}
+.os-warn{color:#9a6a12;font-weight:700}
+.os-table-wrap{overflow-x:auto;border:1px solid #e6ebef;border-radius:10px}
+.os-table{width:100%;min-width:640px;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.os-c-no{width:44px}.os-c-name{width:26%}.os-c-pickup{width:auto}.os-c-time{width:100px}.os-c-state{width:110px}
+.os-table th{padding:9px 12px;background:#f7f9fa;color:#7d8a97;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-align:left;text-transform:uppercase}
+.os-table td{padding:9px 12px;border-top:1px solid #eef1f4;color:#334254;vertical-align:top;overflow-wrap:anywhere;line-height:1.4}
+.os-table td b{font-weight:700}
+.os-table td small{display:block;color:#8a96a3;font-size:11px}
+.os-car-row td{padding:10px 12px;background:#f1f7f5;border-top:1px solid #dce9e5}
+.os-car-name{color:#14463f;font-size:13.5px;font-weight:800}
+.os-plate{margin-left:10px;padding:1px 7px;border:1px solid #c9dcd6;border-radius:5px;color:#4a5866;font-size:11px;font-weight:700}
+.os-seats{float:right;color:#5f6c7b;font-size:12px;font-weight:700}
+.os-captain-row td{background:#fbfdfc}
+.os-no{color:#8a96a3;text-align:center}
+.os-dim{color:#9aa5b0 !important}
+.os-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef3f7;color:#5f6c7b;font-size:11px;font-weight:700}
+.os-tag.is-captain{background:#148075;color:#fff}
+.os-tag.is-yes{background:#e4f1ed;color:#2b625a}
+.os-tag.is-no{background:#fdecea;color:#b23b30}
+.os-left{margin:12px 0 0;color:#5f4a1a;font-size:12.5px;line-height:1.6}
 .os-muted{color:#8a96a3;font-size:12.5px}
 .os-error{color:#b23b30;font-size:12.5px}
