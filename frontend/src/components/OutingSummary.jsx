@@ -67,20 +67,21 @@ export default function OutingSummary({ outing, onClose }) {
         <small>{label}</small><strong>{value}</strong></div>)}</div>
       {cars.length > 0 && <div className="os-cars-brief"><small>Cars</small>
         <span className="os-hint">Tap a car to see who travelled in it.</span>
-        <ul>{cars.map((car) => <li key={car.id}><button type="button" className={openCar === car.id ? "is-open" : ""} onClick={() => setOpenCar((current) => current === car.id ? null : car.id)}>
-          <b>🚐 {car.vehicle?.name || "Car"}</b><span>Captain {car.captain}</span><em>{car.riders.length + 1}/{car.vehicle?.seat_capacity || 5}</em></button></li>)}</ul>
+        {/* Each car opens its people right below it. */}
+        <ul className="os-car-list">{cars.map((car) => <li key={car.id} className={openCar === car.id ? "is-open" : ""}>
+          <button type="button" aria-expanded={openCar === car.id} onClick={() => setOpenCar((current) => current === car.id ? null : car.id)}>
+            <b>🚐 {car.vehicle?.name || "Car"}{car.vehicle?.plate_number ? <small> · {car.vehicle.plate_number}</small> : null}</b>
+            <span>Captain {car.captain}</span><em>{car.riders.length + 1}/{car.vehicle?.seat_capacity || 5}</em><i aria-hidden="true">{openCar === car.id ? "▴" : "▾"}</i></button>
+          {openCar === car.id && <ul className="os-people">
+            <li className="is-captain"><i>{car.captain.slice(0, 1).toUpperCase()}</i><div><b>{car.captain}</b><small>Captain · drove the car</small></div><em className="os-tag is-captain">Captain</em></li>
+            {car.riders.map((rider) => { const who = nameOf(rider.person); const done = rider.pickup_status === "picked_up";
+              return <li key={rider.id}><i>{who.slice(0, 1).toUpperCase()}</i>
+                <div><b>{who}</b><small>{rider.pickup_address || "No pickup point"}{rider.pickup_time ? ` · ${clock(rider.pickup_time)}` : ""}</small></div>
+                {finished ? <em className={`os-tag ${done ? "is-yes" : "is-no"}`}>{done ? "Picked up" : "Not picked up"}</em> : <em className="os-tag">Passenger</em>}</li>; })}
+            {!car.riders.length && <li className="os-none">No passengers in this car.</li>}
+          </ul>}
+        </li>)}</ul>
       </div>}
-      {cars.filter((car) => car.id === openCar).map((car) => <div className="os-people" key={car.id}>
-        <div className="os-people-head"><strong>🚐 {car.vehicle?.name || "Car"}{car.vehicle?.plate_number ? ` · ${car.vehicle.plate_number}` : ""}</strong>
-          <span>{car.riders.length + 1} {car.riders.length ? "people" : "person"}</span></div>
-        <ul>
-          <li className="is-captain"><i>{car.captain.slice(0, 1).toUpperCase()}</i><div><b>{car.captain}</b><small>Captain · drove the car</small></div><em className="os-tag is-captain">Captain</em></li>
-          {car.riders.map((rider) => { const who = nameOf(rider.person); const done = rider.pickup_status === "picked_up";
-            return <li key={rider.id}><i>{who.slice(0, 1).toUpperCase()}</i>
-              <div><b>{who}</b><small>{rider.pickup_address || "No pickup point"}{rider.pickup_time ? ` · ${clock(rider.pickup_time)}` : ""}</small></div>
-              {finished ? <em className={`os-tag ${done ? "is-yes" : "is-no"}`}>{done ? "Picked up" : "Not picked up"}</em> : <em className="os-tag">Passenger</em>}</li>; })}
-        </ul>
-      </div>)}
     </>;
   }
 
