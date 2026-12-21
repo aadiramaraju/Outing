@@ -206,7 +206,19 @@ class VehicleSerializer(serializers.ModelSerializer):
     class Meta:
         model = Vehicle
         fields = "__all__"
-        read_only_fields = ("registration_number", "vehicle_type", "seat_capacity", "created_at")
+        read_only_fields = ("registration_number", "vehicle_type", "created_at")
+        extra_kwargs = {"seat_capacity": {"required": False}}
+
+    def validate_seat_capacity(self, value):
+        # Seats include the captain: 5 seats = 1 captain + 4 passengers.
+        if not 2 <= value <= 20:
+            raise serializers.ValidationError("Seats must be between 2 and 20 (the captain counts as one).")
+        if self.instance:
+            for ov in self.instance.outing_assignments.exclude(outing__status__in=["completed", "cancelled"]).filter(outing__is_deleted=False).select_related("outing"):
+                people = 1 + ov.passengers.count()
+                if people > value:
+                    raise serializers.ValidationError(f"{ov.outing.name} already has {people} people in this car. Take some out first.")
+        return value
 
     def validate_plate_number(self, value):
         value = " ".join((value or "").upper().split())
@@ -231,8 +243,7 @@ class VehicleSerializer(serializers.ModelSerializer):
         return Vehicle.objects.create(
             registration_number=registration_number,
             vehicle_type="Car",
-            seat_capacity=5,
-            **validated_data,
+            **{"seat_capacity": 5, **validated_data},
         )
 
 

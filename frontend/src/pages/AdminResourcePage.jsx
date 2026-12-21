@@ -25,9 +25,10 @@ const configs = {
     fields: [
       { name: "name", label: "Car name", required: true },
       { name: "plate_number", label: "Car number", placeholder: "e.g. TS 09 AB 1234 (optional)" },
+      { name: "seat_capacity", label: "Seats", type: "seats", defaultValue: 5 },
       { name: "photo", label: "Car photo (optional)", type: "photo", full: true },
     ],
-    columns: [{ key: "photo", label: "PHOTO", type: "photo" }, { key: "name", label: "CAR NAME" }, { key: "plate_number", label: "CAR NUMBER" }, { key: "is_active", label: "STATUS", type: "active" }],
+    columns: [{ key: "photo", label: "PHOTO", type: "photo" }, { key: "name", label: "CAR NAME" }, { key: "plate_number", label: "CAR NUMBER" }, { key: "seat_capacity", label: "SEATS", type: "seats" }, { key: "is_active", label: "STATUS", type: "active" }],
     map: (item) => item,
   },
   outings: {
@@ -326,6 +327,16 @@ function shrinkPhoto(file) {
   });
 }
 
+// Seats include the captain: 5 seats = 1 captain + 4 passengers.
+function SeatsField({ field, values, setValues }) {
+  const seats = Number(values[field.name]) || 5;
+  return <label className="resource-field seats-field"><span>{field.label}</span>
+    <select value={seats} onChange={(event) => setValues((current) => ({ ...current, [field.name]: Number(event.target.value) }))}>
+      {Array.from({ length: 19 }, (_, index) => index + 2).map((count) => <option key={count} value={count}>{count} seats · 1 captain + {count - 1} passenger{count - 1 === 1 ? "" : "s"}</option>)}
+    </select>
+    <small className="seats-note">The captain counts as one seat.</small></label>;
+}
+
 function PhotoField({ field, values, setValues }) {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -357,6 +368,7 @@ function PhotoField({ field, values, setValues }) {
 function displayValue(item, column) {
   const value = item[column.key];
   if (column.type === "photo") return value ? <img className="table-photo" src={value} alt="" /> : <span className="table-photo is-empty">🚗</span>;
+  if (column.type === "seats") return value ? `${value} (1 captain + ${value - 1})` : "—";
   if (column.type === "count") return Array.isArray(value) && value.length ? value.length : "—";
   if (column.type === "boolean") return value ? "Yes" : "No";
   if (column.type === "active") return <span className={`admin-status ${value ? "admin-status-active" : "admin-status-inactive"}`}>{value ? "Active" : "Inactive"}</span>;
@@ -595,7 +607,7 @@ export default function AdminResourcePage() {
       <div className="admin-panel-head"><div><span className="eyebrow">{editing ? "UPDATE DETAILS" : "NEW RECORD"}</span><h2>{formTitle}</h2></div>
         <button className="panel-close" onClick={() => setFormOpen(false)} aria-label="Close form">×</button></div>
       <form className="resource-form" onSubmit={save}>
-        {config.fields.filter((field) => !field.hidden).map((field) => { if (field.type === "photo") return <PhotoField key={field.name} field={field} values={values} setValues={setValues} />; if (field.type === "place") return <PlaceField key={field.name} field={field} values={values} setValues={setValues} />; if (field.type === "attendees") return <AttendeesField key={field.name} field={field} values={values} setValues={setValues} employees={employees} editing={editing} seating={seating} plan={plan} setPlan={setPlan} />; const Wrapper = field.type === "select" ? "div" : "label"; return <Wrapper className={`resource-field${field.full ? " field-full" : ""}`} key={field.name}>
+        {config.fields.filter((field) => !field.hidden).map((field) => { if (field.type === "seats") return <SeatsField key={field.name} field={field} values={values} setValues={setValues} />; if (field.type === "photo") return <PhotoField key={field.name} field={field} values={values} setValues={setValues} />; if (field.type === "place") return <PlaceField key={field.name} field={field} values={values} setValues={setValues} />; if (field.type === "attendees") return <AttendeesField key={field.name} field={field} values={values} setValues={setValues} employees={employees} editing={editing} seating={seating} plan={plan} setPlan={setPlan} />; const Wrapper = field.type === "select" ? "div" : "label"; return <Wrapper className={`resource-field${field.full ? " field-full" : ""}`} key={field.name}>
           {field.type === "checkbox" ? <span className="checkbox-label"><input type="checkbox" checked={Boolean(values[field.name])}
             onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.checked }))} />{field.label}</span> : <>
             <span>{field.label}{(field.required || (!editing && field.requiredOnCreate)) && <b> *</b>}</span>
@@ -634,7 +646,7 @@ export default function AdminResourcePage() {
           <div><dt>Destination</dt><dd>{item.destination || "—"}</dd></div>
           <div><dt>Coming</dt><dd>{(item.attendees || []).length || "—"}</dd></div>
         </dl>}
-        {resource === "vehicles" && <dl className="rc-facts"><div><dt>Seats</dt><dd>{item.seat_capacity || 5}</dd></div></dl>}
+        {resource === "vehicles" && <dl className="rc-facts"><div><dt>Seats</dt><dd>{displayValue(item, { key: "seat_capacity", type: "seats" })}</dd></div></dl>}
         <div className="table-actions rc-actions">{actions(item, done)}</div>
       </li>)}</ul>;
       const table = (rows, done) => <>{cardsOn && cards(rows, done)}<div className={`admin-table-wrap${cardsOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>

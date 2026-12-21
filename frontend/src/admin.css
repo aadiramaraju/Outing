@@ -251,3 +251,5 @@
   .rc-facts dd{margin:0;color:#334254;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
   .rc-actions{flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
 }
+.seats-field select{width:100%;min-height:42px;padding:0 10px;border:1px solid #dce2e8;border-radius:8px;background:#fff;color:#26394a;font:inherit;font-size:14px}
+.seats-note{color:#8a96a3;font-size:11.5px}
