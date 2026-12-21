@@ -112,8 +112,10 @@ export default function AdminAssignmentsPage() {
     value: outing.id, label: outing.name,
     hint: `${outing.date} · ${outing.status}`, disabled: CLOSED_STATUSES.includes(outing.status),
   }));
+  // Only the cars chosen for this outing (all cars if none were chosen).
+  const chosenCarIds = new Set((selectedOuting?.cars || []).map(Number));
   const carOptions = cars
-    .filter((car) => (car.is_active && !otherAssignments.some((row) => row.vehicle === car.id)) || String(car.id) === editor?.carId)
+    .filter((car) => (car.is_active && (!chosenCarIds.size || chosenCarIds.has(car.id)) && !otherAssignments.some((row) => row.vehicle === car.id)) || String(car.id) === editor?.carId)
     .map((car) => ({ value: car.id, label: car.name || car.registration_number, hint: `${car.seat_capacity} seats` }));
   const employeeHint = (employee) => [employee.employee_id, employee.department].filter(Boolean).join(" · ");
   // Only people ticked as coming to this outing (everyone, if the list hasn't been filled in).

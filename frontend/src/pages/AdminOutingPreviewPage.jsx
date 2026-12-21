@@ -77,7 +77,9 @@ export default function AdminOutingPreviewPage() {
   const isComing = (employee) => !comingIds.size || comingIds.has(String(employee.id));
   const unassignedEmployees = employees.filter((employee) => employee.is_active && isComing(employee)
     && !driverIds.has(String(employee.id)) && !passengerByEmployee.has(String(employee.id)));
-  const freeCars = cars.filter((car) => car.is_active && !outingCars.some((row) => row.vehicle === car.id));
+  // Only the cars chosen for this outing (all cars if none were chosen), not already in use.
+  const chosenCarIds = new Set((outing?.cars || []).map(Number));
+  const freeCars = cars.filter((car) => car.is_active && (!chosenCarIds.size || chosenCarIds.has(car.id)) && !outingCars.some((row) => row.vehicle === car.id));
   const totalSeats = outingCars.reduce((sum, row) => sum + capacityOf(row), 0);
   const employeeHint = (employee) => [employee.employee_id, employee.department].filter(Boolean).join(" · ");
 
@@ -222,6 +224,8 @@ export default function AdminOutingPreviewPage() {
         const createdCar = await apiRequest("/vehicles/", { method: "POST", body: JSON.stringify({ name: editor.newCarName.trim() }) });
         carId = createdCar.id;
         newCarName = createdCar.name;
+        // A brand-new car joins this outing's chosen cars.
+        if (chosenCarIds.size) await apiRequest(`/outings/${outing.id}/`, { method: "PATCH", body: JSON.stringify({ cars: [...chosenCarIds, carId] }) });
       }
       if (!assignmentId) {
         const employee = employeeById.get(Number(editor.driverId));
@@ -344,7 +348,7 @@ export default function AdminOutingPreviewPage() {
       return <button type="button" className="add-car-card" onClick={startNewCar} disabled={Boolean(editor)}>
         <span className="add-car-plus">+</span>
         <strong>Add car</strong>
-        <small>{freeCars.length ? "Choose a car or add a new one, then the captain and employees" : "All cars are on this outing. Add a new car by its name."}</small>
+        <small>{freeCars.length ? "Choose a car or add a new one, then the captain and employees" : "All chosen cars are on this outing. Add a new car by its name."}</small>
       </button>;
     }
     const driverOptions = unassignedEmployees.filter((employee) => !editorSelected.has(String(employee.id)))

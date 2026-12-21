@@ -36,6 +36,7 @@ const configs = {
       { name: "destination", label: "Destination", type: "place", full: true, latName: "destination_latitude", lngName: "destination_longitude" },
       { name: "destination_latitude", type: "coord", hidden: true }, { name: "destination_longitude", type: "coord", hidden: true },
       { name: "attendees", label: "Who is coming?", type: "attendees", full: true, defaultValue: [] },
+      { name: "cars", type: "cars", hidden: true, defaultValue: [] }, // cars chosen for the outing (set in "Put people in cars")
     ],
     columns: [{ key: "name", label: "OUTING" }, { key: "date", label: "DATE" }, { key: "destination", label: "DESTINATION" }, { key: "attendees", label: "COMING", type: "count" }, { key: "status", label: "STATUS", type: "status" }],
     map: (item) => item,
@@ -49,7 +50,7 @@ function toInputValue(field, value) {
     return local.toISOString().slice(0, 16);
   }
   if (field.type === "checkbox") return Boolean(value);
-  if (field.type === "attendees") return Array.isArray(value) ? value : [];
+  if (field.type === "attendees" || field.type === "cars") return Array.isArray(value) ? value : [];
   return value ?? field.defaultValue ?? "";
 }
 
@@ -176,7 +177,9 @@ function AttendeesField({ field, values, setValues, employees, editing, seating 
   const changes = goingPeople.filter((employee) => changed(employee.id)).length;
   const needDriver = seating.vehicles.filter((vehicle) => (riders.get(vehicle.id) || 0) > 0 && !driverOf.has(vehicle.id));
   // Cars ticked as going. A car with anyone in it always counts as going.
-  const [pickedCars, setPickedCars] = useState(() => new Set());
+  // Cars ticked for this outing are saved with it (values.cars).
+  const pickedCars = new Set((values.cars || []).map(Number));
+  const setPickedCars = (change) => setValues((current) => ({ ...current, cars: [...change(new Set((current.cars || []).map(Number)))] }));
   const [openCar, setOpenCar] = useState(null); // the car whose captain and passengers are being picked
   const carGoing = (vehicleId) => pickedCars.has(vehicleId) || peopleIn(vehicleId) > 0;
   const goingCars = seating.vehicles.filter((vehicle) => carGoing(vehicle.id));
@@ -446,6 +449,11 @@ export default function AdminResourcePage() {
         else if (field.type === "number") payload[field.name] = value === "" ? "" : Number(value);
         else if (field.type === "attendees") payload[field.name] = (value || []).length
           ? [...new Set([...(value || []).map(Number), ...[...plan].filter(([, seat]) => seat).map(([id]) => id)])] : [];
+        else if (field.type === "cars") {
+          // Ticked cars, plus any car someone is planned in.
+          const used = [...plan.values()].filter(Boolean).map((seat) => seat.vehicleId);
+          payload[field.name] = [...new Set([...(value || []).map(Number), ...used, ...(seating.otherDrivers || new Map()).keys()])];
+        }
         else if (field.type === "coord") payload[field.name] = value === "" || value == null ? null : Number(Number(value).toFixed(6));
         else payload[field.name] = value;
       });

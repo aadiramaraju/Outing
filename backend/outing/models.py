@@ -83,6 +83,8 @@ class Outing(models.Model):
     destination_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     # Employees going on this outing. Empty = not filled in yet, so anyone can be put in a car.
     attendees = models.ManyToManyField("Employee", blank=True, related_name="outings_attending")
+    # Cars chosen for this outing (empty = any car may be used).
+    cars = models.ManyToManyField("Vehicle", blank=True, related_name="outings_selected")
     departure_location = models.CharField(max_length=255, blank=True)
     departure_time = models.DateTimeField(null=True, blank=True)
     expected_return_time = models.DateTimeField(null=True, blank=True)
