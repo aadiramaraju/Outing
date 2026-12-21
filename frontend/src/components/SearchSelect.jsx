@@ -10,7 +10,6 @@ export default function SearchSelect({
   emptyText = "No matches found", disabled = false, invalid = false, className = "", ariaLabel,
 }) {
   const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const rootRef = useRef(null);
@@ -36,16 +35,14 @@ export default function SearchSelect({
 
   useEffect(() => {
     if (!open) return;
-    // Open upward when there isn't room for the list below (e.g. near the bottom of a phone screen).
-    const box = rootRef.current?.getBoundingClientRect();
-    if (box) {
-      const below = window.innerHeight - box.bottom;
-      setUp(below < 320 && box.top > below);
-    }
     setQuery("");
     const index = options.findIndex((option) => String(option.value) === String(value ?? ""));
     setActive(index >= 0 ? index : 0);
-    requestAnimationFrame(() => searchRef.current?.focus());
+    requestAnimationFrame(() => {
+      // Near the bottom of the screen, scroll so the whole list (opening downward) is visible.
+      rootRef.current?.querySelector(".ss-menu")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      searchRef.current?.focus({ preventScroll: true });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -90,7 +87,7 @@ export default function SearchSelect({
       </span>
       <svg className="ss-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
-    {open && <div className={`ss-menu${up ? " ss-menu-up" : ""}`}>
+    {open && <div className="ss-menu">
       <div className="ss-search">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="m13.2 13.2 3.3 3.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
         <input ref={searchRef} value={query} placeholder={searchPlaceholder} onChange={(event) => { setQuery(event.target.value); setActive(0); }}
