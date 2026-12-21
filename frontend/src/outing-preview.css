@@ -160,3 +160,5 @@
 .captain-change-note{color:#9a6a12;font-size:11.5px;font-style:normal;line-height:1.4}
 .driver-row.is-swapping{box-shadow:inset 0 0 0 2px #e2b765}
 .driver-row.is-swapping small{color:#9a6a12}
+.preview-back{display:inline-block;margin-bottom:8px;color:#0c6f66;font-size:13px;font-weight:700;text-decoration:none}
+.preview-back:hover{text-decoration:underline}

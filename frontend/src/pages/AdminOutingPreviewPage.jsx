@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { apiRequest } from "../api/client.js";
 import SearchSelect from "../components/SearchSelect.jsx";
 import MultiSearchSelect from "../components/MultiSearchSelect.jsx";
@@ -18,7 +19,10 @@ export default function AdminOutingPreviewPage() {
   const [employees, setEmployees] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [passengers, setPassengers] = useState([]);
-  const [outingId, setOutingId] = useState("");
+  // Opened with "View" from Outings: ?outing=<id>&view=1 shows that outing read-only.
+  const [params] = useSearchParams();
+  const viewOnly = params.get("view") === "1";
+  const [outingId, setOutingId] = useState(params.get("outing") || "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -55,7 +59,7 @@ export default function AdminOutingPreviewPage() {
   const employeeByEmail = useMemo(() => new Map(employees.filter((e) => e.email).map((e) => [e.email.toLowerCase(), e])), [employees]);
 
   const outing = outings.find((row) => String(row.id) === outingId);
-  const closed = outing && CLOSED.includes(outing.status);
+  const closed = outing && (CLOSED.includes(outing.status) || viewOnly);
   const outingCars = assignments.filter((row) => String(row.outing) === outingId)
     .sort((a, b) => (carById.get(a.vehicle)?.name || "").localeCompare(carById.get(b.vehicle)?.name || ""));
   const carIds = new Set(outingCars.map((row) => row.id));
@@ -485,7 +489,8 @@ export default function AdminOutingPreviewPage() {
   }
 
   return <div className="admin-page">
-    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Outing preview</h1><p>See every car for an outing with its captain and passengers. Edit a car to move passengers to another car or add several employees at once.</p></div>
+    {viewOnly && <Link className="preview-back" to={outing && outing.status === "completed" ? "/admin/finished-trips" : "/admin/outings"}>← Back</Link>}
+    <div className="admin-page-heading"><div><span className="eyebrow">{viewOnly ? "VIEW" : "OUTING SETUP"}</span><h1>{viewOnly ? (outing?.name || "Outing") : "Outing preview"}</h1><p>See every car for an outing with its captain and passengers. Edit a car to move passengers to another car or add several employees at once.</p></div>
       <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button></div>
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     {error && <div className="notice notice-error admin-error" role="alert">{error}</div>}
@@ -493,7 +498,7 @@ export default function AdminOutingPreviewPage() {
     <section className="admin-panel preview-picker">
       <div className="field"><span>Select outing</span>
         <SearchSelect value={outingId} onChange={chooseOuting} placeholder={loading ? "Loading outings…" : "Select an outing to preview"} disabled={loading && !outings.length}
-          options={outings.filter((row) => !["completed", "cancelled"].includes(row.status)).map((row) => ({ value: row.id, label: row.name, hint: `${row.date} · ${row.status}` }))} searchPlaceholder="Search outings…" emptyText="No outings found" />
+          options={outings.filter((row) => !["completed", "cancelled"].includes(row.status) || String(row.id) === outingId).map((row) => ({ value: row.id, label: row.name, hint: `${row.date} · ${row.status}` }))} searchPlaceholder="Search outings…" emptyText="No outings found" />
       </div>
       {outing && <div className="preview-stats">
         <div><small>Date</small><strong>{outing.date}</strong></div>
@@ -508,7 +513,7 @@ export default function AdminOutingPreviewPage() {
 
     {!outing ? <div className="preview-empty"><div className="preview-empty-icon">🚗</div><strong>Choose an outing above</strong><span>Each car will appear as a card with its captain and passengers.</span></div>
       : <>
-          {closed && <p className="preview-locked">This outing is {outing.status}, so cars can't be edited.</p>}
+          {closed && <p className="preview-locked">{CLOSED.includes(outing.status) ? `This outing is ${outing.status}, so cars can't be edited.` : "View only. To change cars, open Outing preview from the menu."}</p>}
           {!outingCars.length && closed && <div className="preview-empty"><strong>No cars were assigned to this outing</strong></div>}
           {(outingCars.length > 0 || !closed) && <div className="preview-grid">{outingCars.map(renderCard)}{!closed && renderAddCard()}</div>}
           {unassignedEmployees.length > 0 && !closed && <section className="admin-panel unassigned-panel">
