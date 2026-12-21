@@ -357,7 +357,7 @@
 @media(max-width:850px){
   .ov-columns{grid-template-columns:1fr}
 }
-@media(max-width:600px){
+@media(max-width:700px){
   .ov-page{gap:14px}
   .ov-hero{flex-direction:column;align-items:stretch;padding:20px 18px;border-radius:18px}
   .ov-hero h1{font-size:24px}
