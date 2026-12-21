@@ -14,11 +14,11 @@
 .preview-locked{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:#f6f4fb;color:#6d5a9a;font-size:11px}
 
 .preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start;margin-bottom:18px}
-.preview-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid #e3e9ed;border-radius:18px;background:#fff;box-shadow:0 6px 20px rgba(29,41,57,.05);transition:border-color .15s,box-shadow .15s,opacity .15s}
+.preview-card{display:flex;flex-direction:column;border:1px solid #e3e9ed;border-radius:18px;background:#fff;box-shadow:0 6px 20px rgba(29,41,57,.05);transition:border-color .15s,box-shadow .15s,opacity .15s}
 .preview-card:hover{border-color:#d2e3de;box-shadow:0 8px 22px rgba(29,41,57,.06)}
 .preview-card-editing{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1),0 10px 26px rgba(29,41,57,.07)}
 .preview-card-dim{opacity:.85}
-.preview-card-head{display:flex;align-items:center;gap:12px;padding:16px;background:linear-gradient(135deg,#0f766e,#16a08e);color:#fff}
+.preview-card-head{display:flex;align-items:center;gap:12px;padding:16px;border-radius:17px 17px 0 0;background:linear-gradient(135deg,#0f766e,#16a08e);color:#fff}
 .preview-card-head .preview-card-title h3{color:#fff}
 .preview-card-head .preview-card-title small{color:rgba(255,255,255,.85)}
 .preview-card-head .car-icon{background:rgba(255,255,255,.18);color:#fff}
@@ -80,7 +80,7 @@
 .add-employee .ss-trigger{border-style:dashed;background:#fbfdfc}
 .add-employee .ss-placeholder{color:#137a70;font-weight:700}
 
-.preview-card-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:auto;padding:12px 14px;border-top:1px solid #eef1f4;background:#fafbfc}
+.preview-card-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:auto;padding:12px 14px;border-top:1px solid #eef1f4;border-radius:0 0 17px 17px;background:#fafbfc}
 .edit-card-button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cfe5df;border-radius:10px;background:#fff;color:#137a70;font-size:12.5px;font-weight:800}
 .edit-card-button svg{width:14px;height:14px}
 .edit-card-button:hover:not(:disabled){background:#f0f8f5}
