@@ -305,7 +305,13 @@
 .ov-tile-text small{display:block;margin-top:5px;color:#6f7c89;font-size:12.5px;font-weight:700}
 .tone-green{--c:#1d7a5a;--bg:#dff3ea}.tone-blue{--c:#3756a3;--bg:#e4ecfb}.tone-orange{--c:#b4661a;--bg:#fdeedd}
 .tone-purple{--c:#6a48a8;--bg:#eee6fa}.tone-teal{--c:#0f766e;--bg:#dcf2ee}.tone-live{--c:#1a7f4b;--bg:#dcf5e6}
-.ov-columns{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+.ov-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.ov-next.is-done{background:linear-gradient(180deg,#f5f3fb,#fff 55%)}
+.ov-next.is-done .ov-datebox{background:#6a48a8;box-shadow:0 6px 16px rgba(106,72,168,.25)}
+.ov-next.is-done .ov-when{background:#dff3ea;color:#1a7f4b}
+.ov-next.is-done .ov-next-facts svg,.ov-next.is-done .ov-next-text span svg{color:#6a48a8}
+.ov-next.is-done .ov-btn-outline{border-color:#ddd3ef;color:#6a48a8}
+.ov-next.is-done .ov-btn-outline:hover{background:#f6f2fd}
 .ov-card{min-width:0;padding:20px;border:1px solid #e6ecef;border-radius:20px;background:#fff;box-shadow:0 4px 14px rgba(29,41,57,.04)}
 .ov-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .ov-card-head h2{margin:0;color:#1f2d3a;font-family:Manrope,sans-serif;font-size:18px}

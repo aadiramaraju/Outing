@@ -68,7 +68,30 @@ export default function AdminDashboard() {
 
   const upcoming = outings.filter(isOpen).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const next = upcoming[0];
-  const finished = outings.filter((item) => item.status === "completed").sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3);
+  const lastDone = outings.filter((item) => item.status === "completed").sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  const later = upcoming.slice(1, 6);
+
+  // One big card: the next outing, or the last finished trip.
+  function spotlight(outing, title, emptyText, done) {
+    return <section className={`ov-card ov-next${done ? " is-done" : ""}`}>
+      <div className="ov-card-head"><h2>{title}</h2>{outing && <span className="ov-when">{done ? "✓ Finished" : whenLabel(outing.date)}</span>}</div>
+      {loading ? <p className="ov-empty">Loading…</p> : outing ? <>
+        <div className="ov-next-main">
+          <div className="ov-datebox"><b>{parseDay(outing.date)?.getDate()}</b><span>{parseDay(outing.date)?.toLocaleDateString([], { month: "short" })}</span></div>
+          <div className="ov-next-text"><strong>{outing.name}</strong><span><Icon name="pin" size={14} />{outing.destination || "No destination yet"}</span></div>
+        </div>
+        <div className="ov-next-facts">
+          <div><Icon name="people" size={16} /><b>{count(outing.attendees)}</b><small>{done ? "went" : "coming"}</small></div>
+          <div><Icon name="car" size={16} /><b>{carsByOuting.get(outing.id) || 0}{!done && count(outing.cars) ? ` / ${count(outing.cars)}` : ""}</b><small>{done ? "cars used" : "cars set up"}</small></div>
+          <div><Icon name="calendar" size={16} /><b>{parseDay(outing.date)?.toLocaleDateString([], { weekday: "short" })}</b><small>{done ? whenLabel(outing.date) : outing.date}</small></div>
+        </div>
+        <div className="ov-next-actions">{done
+          ? <Link className="ov-btn ov-btn-outline" to="/admin/outings"><Icon name="flag" size={16} />See finished trips</Link>
+          : <><Link className="ov-btn ov-btn-primary" to={`/admin/outing-preview?outing=${outing.id}`}><Icon name="preview" size={16} />Outing preview</Link>
+            <Link className="ov-btn ov-btn-outline" to="/admin/assignments"><Icon name="seat" size={16} />Assign cars</Link></>}</div>
+      </> : <div className="ov-empty"><p>{emptyText}</p>{!done && <Link to="/admin/outings">Create an outing →</Link>}</div>}
+    </section>;
+  }
   const today = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
 
   const tiles = [
@@ -101,42 +124,19 @@ export default function AdminDashboard() {
     </Link>)}</div>
 
     <div className="ov-columns">
-      <section className="ov-card ov-next">
-        <div className="ov-card-head"><h2>Next outing</h2>{next && <span className="ov-when">{whenLabel(next.date)}</span>}</div>
-        {loading ? <p className="ov-empty">Loading…</p> : next ? <>
-          <div className="ov-next-main">
-            <div className="ov-datebox"><b>{parseDay(next.date)?.getDate()}</b><span>{parseDay(next.date)?.toLocaleDateString([], { month: "short" })}</span></div>
-            <div className="ov-next-text"><strong>{next.name}</strong><span><Icon name="pin" size={14} />{next.destination || "No destination yet"}</span></div>
-          </div>
-          <div className="ov-next-facts">
-            <div><Icon name="people" size={16} /><b>{count(next.attendees)}</b><small>coming</small></div>
-            <div><Icon name="car" size={16} /><b>{carsByOuting.get(next.id) || 0}{count(next.cars) ? ` / ${count(next.cars)}` : ""}</b><small>cars set up</small></div>
-            <div><Icon name="calendar" size={16} /><b>{parseDay(next.date)?.toLocaleDateString([], { weekday: "short" })}</b><small>{next.date}</small></div>
-          </div>
-          <div className="ov-next-actions">
-            <Link className="ov-btn ov-btn-primary" to={`/admin/outing-preview?outing=${next.id}`}><Icon name="preview" size={16} />Outing preview</Link>
-            <Link className="ov-btn ov-btn-outline" to="/admin/assignments"><Icon name="seat" size={16} />Assign cars</Link>
-          </div>
-        </> : <div className="ov-empty"><p>No upcoming outings.</p><Link to="/admin/outings">Create the first outing →</Link></div>}
-      </section>
-
-      <section className="ov-card">
-        <div className="ov-card-head"><h2>Upcoming</h2><Link to="/admin/outings">View all →</Link></div>
-        {loading ? <p className="ov-empty">Loading…</p> : upcoming.length ? <ul className="ov-list">{upcoming.slice(0, 5).map((outing) => <li key={outing.id}>
-          <Link to={`/admin/outing-preview?outing=${outing.id}`}>
-            <span className="ov-mini-date"><b>{parseDay(outing.date)?.getDate()}</b>{parseDay(outing.date)?.toLocaleDateString([], { month: "short" })}</span>
-            <span className="ov-list-text"><strong>{outing.name}</strong><small>{outing.destination || "No destination yet"}</small></span>
-            <span className="ov-list-when">{whenLabel(outing.date)}</span>
-          </Link></li>)}</ul> : <p className="ov-empty">Nothing planned yet.</p>}
-        {finished.length > 0 && <>
-          <div className="ov-card-head ov-sub-head"><h3>Recently finished</h3></div>
-          <ul className="ov-list ov-list-done">{finished.map((outing) => <li key={outing.id}><Link to="/admin/outings">
-            <span className="ov-mini-date"><b>{parseDay(outing.date)?.getDate()}</b>{parseDay(outing.date)?.toLocaleDateString([], { month: "short" })}</span>
-            <span className="ov-list-text"><strong>{outing.name}</strong><small>{outing.destination || "—"}</small></span>
-            <span className="ov-done-tag">✓ Done</span></Link></li>)}</ul>
-        </>}
-      </section>
+      {spotlight(next, "Next outing", "No upcoming outings.", false)}
+      {spotlight(lastDone, "Last finished trip", "No finished trips yet.", true)}
     </div>
+
+    {later.length > 0 && <section className="ov-card">
+      <div className="ov-card-head"><h2>Coming up later</h2><Link to="/admin/outings">View all →</Link></div>
+      <ul className="ov-list">{later.map((outing) => <li key={outing.id}>
+        <Link to={`/admin/outing-preview?outing=${outing.id}`}>
+          <span className="ov-mini-date"><b>{parseDay(outing.date)?.getDate()}</b>{parseDay(outing.date)?.toLocaleDateString([], { month: "short" })}</span>
+          <span className="ov-list-text"><strong>{outing.name}</strong><small>{outing.destination || "No destination yet"}</small></span>
+          <span className="ov-list-when">{whenLabel(outing.date)}</span>
+        </Link></li>)}</ul>
+    </section>}
 
     <section className="ov-shortcuts">
       <Link to="/admin/employees"><span className="tone-green"><Icon name="people" /></span><strong>Employees</strong><small>Add people, set access</small></Link>
