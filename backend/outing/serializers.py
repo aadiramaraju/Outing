@@ -245,6 +245,8 @@ class OutingSerializer(serializers.ModelSerializer):
         read_only_fields = ("created_at", "updated_at")
 
     def validate(self, attrs):
+        if self.instance and self.instance.status == Outing.Status.COMPLETED:
+            raise serializers.ValidationError("This outing is completed and can no longer be changed.")
         lat = attrs.get("destination_latitude", getattr(self.instance, "destination_latitude", None))
         lng = attrs.get("destination_longitude", getattr(self.instance, "destination_longitude", None))
         if (lat is None) != (lng is None):

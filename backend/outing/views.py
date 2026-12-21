@@ -77,12 +77,16 @@ class MyOutingView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        complete_past_outings()
         _switch_off_silent_trips()
         user = request.user
         # Anyone can ride in one car and be captain of another (on different outings): each trip says which.
         if user.role not in ("employee", "admin", "driver"):
             return Response({"detail": "This endpoint is for assigned employees and captains."}, status=403)
-        assignments = OutingVehicle.objects.filter(outing__is_deleted=False).select_related(
+        # Finished (completed) and cancelled outings no longer show on the ride screens.
+        assignments = OutingVehicle.objects.filter(outing__is_deleted=False).exclude(
+            outing__status__in=[Outing.Status.COMPLETED, Outing.Status.CANCELLED]
+        ).select_related(
             "outing", "vehicle", "driver__user"
         ).prefetch_related("passengers__employee__user").filter(Q(passengers__employee__user=user) | Q(driver__user=user))
 
@@ -151,8 +155,19 @@ class MyOutingView(APIView):
         return Response(items)
 
 
+def complete_past_outings():
+    """An outing whose date has passed is completed automatically (cancelled ones stay cancelled)."""
+    Outing.objects.filter(is_deleted=False, date__lt=timezone.localdate()) \
+        .exclude(status__in=[Outing.Status.COMPLETED, Outing.Status.CANCELLED]) \
+        .update(status=Outing.Status.COMPLETED, updated_at=timezone.now())
+
+
 class AdminModelViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IsAdmin]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        complete_past_outings()
 
 
 class EmployeeViewSet(AdminModelViewSet):

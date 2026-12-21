@@ -493,7 +493,7 @@ export default function AdminOutingPreviewPage() {
     <section className="admin-panel preview-picker">
       <div className="field"><span>Select outing</span>
         <SearchSelect value={outingId} onChange={chooseOuting} placeholder={loading ? "Loading outings…" : "Select an outing to preview"} disabled={loading && !outings.length}
-          options={outings.map((row) => ({ value: row.id, label: row.name, hint: `${row.date} · ${row.status}` }))} searchPlaceholder="Search outings…" emptyText="No outings found" />
+          options={outings.filter((row) => !["completed", "cancelled"].includes(row.status)).map((row) => ({ value: row.id, label: row.name, hint: `${row.date} · ${row.status}` }))} searchPlaceholder="Search outings…" emptyText="No outings found" />
       </div>
       {outing && <div className="preview-stats">
         <div><small>Date</small><strong>{outing.date}</strong></div>

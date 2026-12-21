@@ -108,7 +108,7 @@ export default function AdminAssignmentsPage() {
   const seatTotal = editorCar?.seat_capacity || 5;
   const capacity = Math.max(seatTotal - 1, 0); // passengers: the driver takes one seat
 
-  const outingOptions = outings.map((outing) => ({
+  const outingOptions = outings.filter((outing) => !CLOSED_STATUSES.includes(outing.status)).map((outing) => ({
     value: outing.id, label: outing.name,
     hint: `${outing.date} · ${outing.status}`, disabled: CLOSED_STATUSES.includes(outing.status),
   }));
@@ -317,7 +317,8 @@ export default function AdminAssignmentsPage() {
   const boardGroups = [...new Set(tableAssignments.map((row) => row.outing))]
     .map((id) => ({ outing: outingById.get(id), assignments: tableAssignments.filter((row) => row.outing === id) }))
     .sort((a, b) => String(b.outing?.date || "").localeCompare(String(a.outing?.date || "")));
-  const pageOutingOptions = [...outings].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
+  // Finished (completed) and cancelled outings are not offered; they are listed under Outings → Finished trips.
+  const pageOutingOptions = outings.filter((outing) => !CLOSED_STATUSES.includes(outing.status)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
     .map((outing) => ({ value: String(outing.id), label: outing.name, hint: `${outing.date} · ${outing.status}` }));
 
   function renderEditor() {

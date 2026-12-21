@@ -608,15 +608,29 @@ export default function AdminResourcePage() {
           <button className="admin-primary-link" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : `Create ${config.singular}`}</button></div>
       </form>
     </section>}
-    <section className="admin-panel resource-table-panel"><div className="admin-panel-head"><div><span className="eyebrow">{items.length} RECORDS</span><h2>{config.title} list</h2></div>
-      <button className="refresh-button" onClick={loadItems} disabled={loading}>↻ Refresh</button></div>
-      {loading ? <div className="admin-table-empty">Loading {config.title.toLowerCase()}…</div> : items.length ? <div className="admin-table-wrap"><table className="admin-table">
+    {(() => {
+      // Outings: finished (completed) ones move to their own list and can no longer be edited.
+      const isFinished = (item) => resource === "outings" && item.status === "completed";
+      const current = items.filter((item) => !isFinished(item));
+      const finished = items.filter(isFinished);
+      const table = (rows, done) => <div className="admin-table-wrap"><table className="admin-table">
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
-        <tbody>{items.map((item) => <tr key={item.id}>{config.columns.map((column) => <td key={column.key} className={["name", "registration_number", "employee_id"].includes(column.key) ? "table-primary" : ""}>{displayValue(item, column)}</td>)}
-          <td><div className="table-actions"><button onClick={() => beginEdit(item)}>Edit</button>{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</div></td>
+        <tbody>{rows.map((item) => <tr key={item.id}>{config.columns.map((column) => <td key={column.key} className={["name", "registration_number", "employee_id"].includes(column.key) ? "table-primary" : ""}>{displayValue(item, column)}</td>)}
+          <td><div className="table-actions">{done ? <span className="table-locked">Finished · no edits</span> : <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</div></td>
         </tr>)}</tbody>
-      </table></div> : <div className="admin-table-empty"><span>No {config.title.toLowerCase()} found.</span><button onClick={beginCreate}>Add the first {config.singular}</button></div>}
-    </section>
+      </table></div>;
+      return <>
+        <section className="admin-panel resource-table-panel"><div className="admin-panel-head"><div><span className="eyebrow">{current.length} RECORDS</span><h2>{resource === "outings" ? "Upcoming outings" : `${config.title} list`}</h2></div>
+          <button className="refresh-button" onClick={loadItems} disabled={loading}>↻ Refresh</button></div>
+          {loading ? <div className="admin-table-empty">Loading {config.title.toLowerCase()}…</div> : current.length ? table(current, false)
+            : <div className="admin-table-empty"><span>No {resource === "outings" ? "upcoming outings" : `${config.title.toLowerCase()} found`}.</span><button onClick={beginCreate}>Add {resource === "outings" ? "an" : "the first"} {config.singular}</button></div>}
+        </section>
+        {!loading && finished.length > 0 && <section className="admin-panel resource-table-panel finished-panel"><div className="admin-panel-head"><div><span className="eyebrow">{finished.length} COMPLETED</span><h2>Finished trips</h2>
+          <p className="finished-note">Outings complete by themselves the day after their date. They no longer appear in Assignments or Outing preview.</p></div></div>
+          {table(finished, true)}
+        </section>}
+      </>;
+    })()}
   </div>;
 }
 
