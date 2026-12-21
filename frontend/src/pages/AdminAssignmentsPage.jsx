@@ -141,10 +141,11 @@ export default function AdminAssignmentsPage() {
     requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  function openPanel() {
+  function openPanel(carId = "") {
     setPanelOpen(true);
-    setOutingId("");
-    setEditor(null);
+    // The outing chosen at the top of the page is used straight away.
+    setOutingId(tableOuting);
+    setEditor(tableOuting ? { assignmentId: null, carId: carId ? String(carId) : "", driverId: "", rows: [newRow()], removed: [] } : null);
     setError("");
     setNotice("");
     scrollToPanel();
@@ -163,6 +164,7 @@ export default function AdminAssignmentsPage() {
 
   function chooseOuting(value) {
     setOutingId(value);
+    setTableOuting(value);
     const outing = outingById.get(Number(value));
     const hasAssignments = carAssignments.some((row) => String(row.outing) === value);
     setEditor(hasAssignments ? null : { assignmentId: null, carId: "", driverId: "", rows: [newRow()], removed: [] });
@@ -305,14 +307,18 @@ export default function AdminAssignmentsPage() {
   }
 
   // ---------- render helpers ----------
-  const tableAssignments = carAssignments.filter((row) => !tableOuting || String(row.outing) === tableOuting);
+  const tableAssignments = carAssignments.filter((row) => String(row.outing) === tableOuting);
+  const pageOuting = outingById.get(Number(tableOuting));
+  // The outing's chosen cars (or, if none were chosen, the cars already on it), each assigned or still free.
+  const pageCars = pageOuting ? [...new Set([...(pageOuting.cars || []).map(Number), ...tableAssignments.map((row) => row.vehicle)])]
+    .map((id) => ({ car: carById.get(id), assignment: tableAssignments.find((row) => row.vehicle === id) })).filter((row) => row.car)
+    .sort((a, b) => (a.car.name || "").localeCompare(b.car.name || "")) : [];
   // The overview groups cars under their outing, newest outing first.
   const boardGroups = [...new Set(tableAssignments.map((row) => row.outing))]
     .map((id) => ({ outing: outingById.get(id), assignments: tableAssignments.filter((row) => row.outing === id) }))
     .sort((a, b) => String(b.outing?.date || "").localeCompare(String(a.outing?.date || "")));
-  const tableOutingOptions = [{ value: "", label: "All outings" }, ...outings
-    .filter((outing) => carAssignments.some((row) => row.outing === outing.id))
-    .map((outing) => ({ value: outing.id, label: outing.name, hint: outing.date }))];
+  const pageOutingOptions = [...outings].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))
+    .map((outing) => ({ value: String(outing.id), label: outing.name, hint: `${outing.date} · ${outing.status}` }));
 
   function renderEditor() {
     const editing = Boolean(editor.assignmentId);
@@ -419,7 +425,7 @@ export default function AdminAssignmentsPage() {
     <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Assignments</h1><p>Assign cars, captains and passengers with their pickup points for each outing.</p></div>
       <div className="heading-actions">
         <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button>
-        {!panelOpen && <button className="admin-primary-link" onClick={openPanel} disabled={loading || !outings.length}>+ Assign car</button>}
+        {!panelOpen && tableOuting && <button className="admin-primary-link" onClick={() => openPanel()} disabled={loading}>+ Assign car</button>}
       </div>
     </div>
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
@@ -427,6 +433,25 @@ export default function AdminAssignmentsPage() {
 
     {loading && !outings.length ? <section className="admin-panel"><div className="admin-table-empty">Loading assignment information…</div></section> : <>
       {!outings.length && <section className="admin-panel"><div className="admin-table-empty">Create an outing before assigning employees. <a href="/admin/outings">Go to outings</a></div></section>}
+
+      {outings.length > 0 && <section className="admin-panel ao-pick">
+        <div className="ao-pick-row"><span className="ao-pick-label">Outing</span>
+          <SearchSelect value={tableOuting} onChange={(value) => { setTableOuting(value); closePanel(); }} options={pageOutingOptions}
+            placeholder="Select the outing to assign" searchPlaceholder="Search outings…" emptyText="No outings found" /></div>
+        {!pageOuting ? <p className="ao-pick-note">Select an outing to see its cars and assign captains and passengers.</p> : <>
+          <p className="ao-pick-note">{pageOuting.date}{pageOuting.destination ? ` · ${pageOuting.destination}` : ""} · {(pageOuting.attendees || []).length || "No one"} coming
+            {!(pageOuting.cars || []).length && " · No cars chosen yet, so every car is offered."} <a href="/admin/outings">Change cars or who is coming</a></p>
+          {pageCars.length > 0 && <ul className="ao-cars">{pageCars.map(({ car, assignment }) => {
+            const riders = assignment ? (passengersByAssignment.get(assignment.id) || []).length : 0;
+            const closed = CLOSED_STATUSES.includes(pageOuting.status);
+            return <li key={car.id}><button type="button" className={assignment ? "is-assigned" : ""} disabled={closed}
+              onClick={() => assignment ? startEdit(assignment) : openPanel(car.id)}>
+              <b>🚐 {car.name}</b>
+              <small>{assignment ? `Captain: ${driverNameOf(assignment)}` : "Not assigned yet"}</small>
+              <i>{assignment ? `${riders + 1}/${car.seat_capacity}` : "+ Assign"}</i></button></li>;
+          })}</ul>}
+        </>}
+      </section>}
 
       {panelOpen && <section className="admin-panel assign-panel" ref={panelRef}>
         <div className="admin-panel-head">
@@ -462,10 +487,9 @@ export default function AdminAssignmentsPage() {
         </div>}
       </section>}
 
-      {outings.length > 0 && <section className="admin-panel at-panel">
+      {pageOuting && <section className="admin-panel at-panel">
         <div className="admin-panel-head">
           <div><span className="eyebrow">{tableAssignments.length} CAR ASSIGNMENT{tableAssignments.length === 1 ? "" : "S"}</span><h2>Employees and pickup points</h2></div>
-          <div className="table-filter"><SearchSelect value={tableOuting} onChange={setTableOuting} options={tableOutingOptions} placeholder="All outings" searchPlaceholder="Search outings…" /></div>
         </div>
         {!tableAssignments.length ? <div className="admin-table-empty">No employees have been assigned yet.</div> : <div className="admin-table-wrap at-wrap"><table className="at-table">
           <thead><tr><th>Outing</th><th>Car</th><th>Employee</th><th>Pickup point</th><th>Pickup time</th><th className="at-actions-head">Actions</th></tr></thead>
