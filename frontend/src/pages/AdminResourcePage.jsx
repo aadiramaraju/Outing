@@ -644,7 +644,7 @@ export default function AdminResourcePage() {
           details: [["Car number", item.plate_number || "—"], ["Seats", displayValue(item, { key: "seat_capacity", type: "seats" })], ["Status", displayValue(item, { key: "is_active", type: "active" })]],
         };
         if (resource === "outings") return {
-          avatar: item.date ? <span className="emp-day"><b>{new Date(`${item.date}T00:00:00`).getDate()}</b>{new Date(`${item.date}T00:00:00`).toLocaleDateString([], { month: "short" })}</span> : "📅",
+          avatar: item.date ? <span className="rc-day"><b>{new Date(`${item.date}T00:00:00`).getDate()}</b>{new Date(`${item.date}T00:00:00`).toLocaleDateString([], { month: "short" })}</span> : "📅",
           title: item.name, sub: shortDate(item.date), tag: displayValue(item, { key: "status", type: "status" }), search: [item.name, item.destination, item.date],
           details: [["Date", shortDate(item.date)], ["Destination", item.destination || "—"], ["Coming", (item.attendees || []).length ? `${item.attendees.length} people` : "—"], ["Status", displayValue(item, { key: "status", type: "status" })]],
         };
@@ -654,42 +654,28 @@ export default function AdminResourcePage() {
           details: [["Email", item.email || "—"], ["Department", item.department || "—"], ["Admin", item.is_admin ? "Yes" : "No"], ["Status", displayValue(item, { key: "is_active", type: "active" })]],
         };
       };
-      const compactList = (rows, done) => {
-        const text = listQuery.trim().toLowerCase();
-        const views = rows.map((item) => ({ item, view: rowView(item) }));
-        const shown = text ? views.filter(({ view }) => view.search.join(" ").toLowerCase().includes(text)) : views;
-        return <div className="emp-list">
-          {!done && rows.length > 6 && <input className="emp-search" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder={`Search ${rows.length} ${config.title.toLowerCase()}`} />}
-          <ul>{shown.map(({ item, view }) => { const open = openRow === item.id; return <li key={item.id} className={`${open ? "is-open" : ""}${view.off ? " is-inactive" : ""}`}>
-            <button type="button" className="emp-row" aria-expanded={open} onClick={() => setOpenRow(open ? null : item.id)}>
-              <i className={`emp-avatar${resource === "vehicles" ? " is-car" : ""}`}>{view.avatar}</i>
-              <span className="emp-main"><b>{view.title || "—"}</b><small>{view.sub}</small></span>
-              {view.admin && <em className="emp-admin">Admin</em>}
-              {view.tag}
-              {view.off !== undefined && <span className={`emp-dot${view.off ? " is-off" : ""}`} title={view.off ? "Inactive" : "Active"} />}
-              <span className="emp-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
-            </button>
-            {open && <div className="emp-details">
-              <dl>{view.details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-              <div className="table-actions rc-actions">{actions(item, done)}</div>
-            </div>}
-          </li>; })}</ul>
-          {!shown.length && <p className="emp-empty">No match for “{listQuery}”.</p>}
-        </div>;
-      };
-      // Phones, Cars and Outings: styled cards showing only the top line; tap to open the rest.
-      const cards = (rows, done) => <ul className="resource-cards">{rows.map((item) => { const view = rowView(item); const open = openRow === item.id;
-        return <li key={item.id} className={`resource-card rc-${resource === "vehicles" ? (item.is_active === false ? "inactive" : "active") : item.status}${open ? " is-open" : ""}`}>
+      // Phones: Employees, Cars and Outings as styled cards showing only the top line; tap to open the rest.
+      const cards = (rows, done) => { const text = listQuery.trim().toLowerCase();
+        const shown = text ? rows.filter((item) => rowView(item).search.join(" ").toLowerCase().includes(text)) : rows;
+        return <div className="resource-cards-wrap">
+        {!done && rows.length > 6 && <input className="rc-search" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder={`Search ${rows.length} ${config.title.toLowerCase()}`} />}
+        <ul className="resource-cards">{shown.map((item) => { const view = rowView(item); const open = openRow === item.id;
+        return <li key={item.id} className={`resource-card rc-${resource === "outings" ? item.status : item.is_active === false ? "inactive" : "active"}${open ? " is-open" : ""}`}>
           <button type="button" className="rc-head" aria-expanded={open} onClick={() => setOpenRow(open ? null : item.id)}>
             {resource === "vehicles" ? (item.photo ? <img className="rc-photo" src={item.photo} alt="" /> : <span className="rc-photo is-empty">🚗</span>)
-              : <span className="rc-photo rc-date">{view.avatar}</span>}
-            <span className="rc-title"><strong>{item.name || "—"}</strong>
-              <small>{resource === "vehicles" ? (item.plate_number ? <span className="rc-plate">{item.plate_number}</span> : "No car number") : `📅 ${shortDate(item.date)}`}</small></span>
-            {resource === "vehicles" ? displayValue(item, { key: "is_active", type: "active" }) : displayValue(item, { key: "status", type: "status" })}
+              : resource === "outings" ? <span className="rc-photo rc-date">{view.avatar}</span> : <span className="rc-photo rc-person">{view.avatar}</span>}
+            <span className="rc-title"><strong>{item.name || "—"}{view.admin && <em className="rc-admin">Admin</em>}</strong>
+              <small>{resource === "vehicles" ? (item.plate_number ? <span className="rc-plate">{item.plate_number}</span> : "No car number") : resource === "outings" ? `📅 ${shortDate(item.date)}` : view.sub || "—"}</small></span>
+            {resource === "outings" ? displayValue(item, { key: "status", type: "status" }) : displayValue(item, { key: "is_active", type: "active" })}
             <span className="rc-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
           </button>
           {open && <>
-            <dl className="rc-facts">{resource === "outings" ? <>
+            <dl className="rc-facts">{resource === "employees" ? <>
+              <div><dt>🆔 Employee ID</dt><dd>{item.employee_id || "—"}</dd></div>
+              <div><dt>🏢 Department</dt><dd>{item.department || "—"}</dd></div>
+              <div><dt>✉️ Email</dt><dd>{item.email || "—"}</dd></div>
+              <div><dt>🔑 Admin</dt><dd>{item.is_admin ? "Yes" : "No"}</dd></div>
+            </> : resource === "outings" ? <>
               <div><dt>📍 Destination</dt><dd>{item.destination || "—"}</dd></div>
               <div><dt>👥 Coming</dt><dd>{(item.attendees || []).length ? `${item.attendees.length} people` : "—"}</dd></div>
             </> : <>
@@ -698,10 +684,11 @@ export default function AdminResourcePage() {
             </>}</dl>
             <div className="table-actions rc-actions">{actions(item, done)}</div>
           </>}
-        </li>; })}</ul>;
-      const cardsOn = resource === "vehicles" || resource === "outings";
-      const listOn = resource === "employees";
-      const table = (rows, done) => <>{cardsOn && cards(rows, done)}{listOn && compactList(rows, done)}<div className={`admin-table-wrap${listOn || cardsOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
+        </li>; })}</ul>
+        {!shown.length && <p className="rc-empty">No match for “{listQuery}”.</p>}
+      </div>; };
+      const cardsOn = ["employees", "vehicles", "outings"].includes(resource);
+      const table = (rows, done) => <>{cardsOn && cards(rows, done)}<div className={`admin-table-wrap${cardsOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
         {/* Outings: the same fixed columns in both lists; long text wraps. */}
         {resource === "outings" && <colgroup><col className="oc-name" /><col className="oc-date" /><col className="oc-dest" /><col className="oc-coming" /><col className="oc-status" /><col className="oc-actions" /></colgroup>}
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
