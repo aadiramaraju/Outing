@@ -635,18 +635,20 @@ export default function AdminResourcePage() {
             {!done && resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</>;
       // Phones: Cars and Outings show as cards instead of a table (laptops keep the table).
       const cardsOn = resource === "vehicles" || resource === "outings";
-      const cards = (rows, done) => <ul className="resource-cards">{rows.map((item) => <li key={item.id} className="resource-card">
+      const cards = (rows, done) => <ul className="resource-cards">{rows.map((item) => <li key={item.id}
+        className={`resource-card rc-${resource === "vehicles" ? (item.is_active === false ? "inactive" : "active") : item.status}`}>
         <div className="rc-head">
           {resource === "vehicles" && (item.photo ? <img className="rc-photo" src={item.photo} alt="" /> : <span className="rc-photo is-empty">🚗</span>)}
           <div className="rc-title"><strong>{item.name || "—"}</strong>
-            <small>{resource === "vehicles" ? (item.plate_number || "No car number") : item.date}</small></div>
+            <small>{resource === "vehicles" ? (item.plate_number ? <span className="rc-plate">{item.plate_number}</span> : "No car number")
+              : `📅 ${item.date ? new Date(`${item.date}T00:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "—"}`}</small></div>
           {resource === "vehicles" ? displayValue(item, { key: "is_active", type: "active" }) : displayValue(item, { key: "status", type: "status" })}
         </div>
         {resource === "outings" && <dl className="rc-facts">
-          <div><dt>Destination</dt><dd>{item.destination || "—"}</dd></div>
-          <div><dt>Coming</dt><dd>{(item.attendees || []).length || "—"}</dd></div>
+          <div><dt>📍 Destination</dt><dd>{item.destination || "—"}</dd></div>
+          <div><dt>👥 Coming</dt><dd>{(item.attendees || []).length ? `${item.attendees.length} people` : "—"}</dd></div>
         </dl>}
-        {resource === "vehicles" && <dl className="rc-facts"><div><dt>Seats</dt><dd>{displayValue(item, { key: "seat_capacity", type: "seats" })}</dd></div></dl>}
+        {resource === "vehicles" && <dl className="rc-facts"><div><dt>💺 Seats</dt><dd>{displayValue(item, { key: "seat_capacity", type: "seats" })}</dd></div></dl>}
         <div className="table-actions rc-actions">{actions(item, done)}</div>
       </li>)}</ul>;
       const table = (rows, done) => <>{cardsOn && cards(rows, done)}<div className={`admin-table-wrap${cardsOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
