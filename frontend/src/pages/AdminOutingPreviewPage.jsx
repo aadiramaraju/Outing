@@ -400,10 +400,11 @@ export default function AdminOutingPreviewPage() {
 
     return <article key={assignment.id} className={`preview-card${editing ? " preview-card-editing" : ""}${editor && !editing ? " preview-card-dim" : ""}`}>
       <header className="preview-card-head">
-        <div className="car-icon" aria-hidden="true">
+        {car?.photo ? <img className="car-photo" src={car.photo} alt="" /> : <div className="car-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M5 16V11.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.6" r="1" fill="currentColor" /><circle cx="16" cy="13.6" r="1" fill="currentColor" /></svg>
-        </div>
-        <div className="preview-card-title"><h3>{car?.name || "Car"}</h3><small>{capacity + 1} seats · captain + {capacity}</small></div>
+        </div>}
+        <div className="preview-card-title"><h3>{car?.name || "Car"}</h3>
+          <small>{car?.plate_number && <span className="card-plate">{car.plate_number}</span>}{capacity + 1} seats · {Math.max(0, capacity - count)} free</small></div>
         <span className={`seat-pill${count > capacity ? " seat-pill-full" : count === capacity ? " seat-pill-done" : ""}`}>{count + 1} / {capacity + 1}</span>
       </header>
       <div className="seat-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, ((count + 1) / (capacity + 1)) * 100)}%` }} /></div>
