@@ -448,7 +448,7 @@ export default function DriverDashboard() {
                   <div className="cap-pickups-head"><h3>Pickups</h3>{trip.passengers.length > 0 && <span>{doneCount} of {trip.passengers.length} done</span>}</div>
                   {trip.passengers.length > 0 && <div className="cap-progress" aria-hidden="true"><i style={{ width: `${(doneCount / trip.passengers.length) * 100}%` }} /></div>}
                   {waitingCount > 0 && (!tripRoute
-                    ? <p className="cap-hint">{isSharing ? "Working out the best pickup order…" : "Turn on live location to get the best pickup order."}</p>
+                    ? <p className="cap-hint"><span aria-hidden="true">🧭</span>{isSharing ? "Working out the best pickup order…" : "Turn on live location to get the best pickup order."}</p>
                     : <div className="cap-route"><div><strong>Best pickup order</strong>
                         <span>{tripRoute.plan.length ? `About ${tripRoute.plan[tripRoute.plan.length - 1].totalKm.toFixed(1)} km · ${timeRange(tripRoute.plan[tripRoute.plan.length - 1].etaMinutes)}` : "Pin pickups on the map to plan the order"}</span></div>
                         {routeUrl && <a href={routeUrl} target="_blank" rel="noreferrer">Full route</a>}</div>)}
@@ -462,7 +462,7 @@ export default function DriverDashboard() {
                       <div className="cap-stop-top">
                         <span className="cap-num">{done ? "✓" : index + 1}</span>
                         <div className="cap-who"><strong>{passenger.name}{stop?.order === 1 && !done && <em>NEXT</em>}</strong>
-                          <span className="cap-where">{passenger.pickup_address || (point ? "Pinned on map" : "No pickup point set")}</span>
+                          <span className={`cap-where${passenger.pickup_address || point ? "" : " is-missing"}`}><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M10 17.5s-5.5-4.8-5.5-9a5.5 5.5 0 0 1 11 0c0 4.2-5.5 9-5.5 9Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="8.5" r="1.9" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg><span>{passenger.pickup_address || (point ? "Pinned on map" : "No pickup point set")}</span></span>
                           {!done && stop && <small>{stop.order === 1 ? `${stop.legKm.toFixed(1)} km from you` : `+${stop.legKm.toFixed(1)} km after the previous stop`}</small>}
                           {!done && !stop && !point && passenger.pickup_address && <small>Not pinned on the map, so it isn't in the order</small>}
                         </div>
@@ -472,17 +472,17 @@ export default function DriverDashboard() {
                       {!done && passenger.captain_waiting_since && <p className="cap-signal is-you">🚐 {first} knows you're waiting at the pickup point · since {formatTime(passenger.captain_waiting_since)}</p>}
                       <div className="cap-actions">
                         {!done && (point
-                          ? <button type="button" className="cap-nav" onClick={() => askNavigation(trip, `p${passenger.pickup_id}`, point, passenger.pickup_address)}><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>Navigate</button>
-                          : googleUrl && <a className="cap-nav" href={googleUrl} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>Maps</a>)}
+                          ? <button type="button" className="cap-nav" aria-label="Navigate" onClick={() => askNavigation(trip, `p${passenger.pickup_id}`, point, passenger.pickup_address)}><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg><span>Navigate</span></button>
+                          : googleUrl && <a className="cap-nav" href={googleUrl} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg><span>Maps</span></a>)}
                         <div className="cap-seg" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
-                          {[["waiting", "I'm here, waiting"], ["picked_up", "Picked up"]].map(([value, label]) => {
+                          {[["waiting", "I'm here", "⏳"], ["picked_up", "Picked up", "✓"]].map(([value, label, icon]) => {
                             // "Waiting" is lit only once the captain says they are at this pickup point.
                             const selected = value === "waiting" ? !done && Boolean(passenger.captain_waiting_since) : passenger.pickup_status === value;
                             return <button key={value} type="button" role="radio" aria-checked={selected}
                               className={`seg-${value}${selected ? " is-selected" : ""}`}
                               title={value === "waiting" ? (selected ? "Tap again if you are not at the pickup point" : `Tell ${first} you are at the pickup point, waiting`) : selected ? "Tap again to undo" : undefined}
                               disabled={workingPickup === passenger.pickup_id}
-                              onClick={() => updatePickup(trip, passenger, value === "picked_up" && selected ? "unpick" : value)}>{label}</button>; })}
+                              onClick={() => updatePickup(trip, passenger, value === "picked_up" && selected ? "unpick" : value)}><i aria-hidden="true">{icon}</i>{label}</button>; })}
                         </div>
                       </div>
                     </li>;
