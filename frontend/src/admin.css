@@ -211,3 +211,27 @@
 .os-cars-brief em{padding:1px 8px;border-radius:999px;background:#e4f1ed;color:#2b625a;font-size:11px;font-style:normal;font-weight:800}
 .os-muted{margin-top:12px;color:#8a96a3;font-size:12.5px}
 .os-error{margin-top:12px;color:#b23b30;font-size:12.5px}
+/* View pop-up */
+.os-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;background:rgba(20,32,44,.45);overflow-y:auto}
+.os{width:min(720px,100%);padding:20px 22px 22px;border-radius:16px;background:#fff;box-shadow:0 24px 60px rgba(20,32,44,.25);animation:os-in .15s ease-out}
+@keyframes os-in{from{opacity:0;transform:translateY(8px)}}
+.os-hint{display:block;margin-top:2px;color:#9aa5b0;font-size:11.5px}
+.os-cars-brief button{display:flex;align-items:center;gap:10px;padding:7px 12px;border:1px solid #dce6e3;border-radius:999px;background:#f6faf9;font:inherit;font-size:12.5px;cursor:pointer}
+.os-cars-brief button:hover{border-color:#9fd0c6}
+.os-cars-brief button.is-open{border-color:#148075;background:#e4f1ed;box-shadow:0 0 0 2px rgba(20,128,117,.15)}
+.os-cars-brief li{padding:0;border:0;background:none}
+.os-people{margin-top:12px;border:1px solid #dce6e3;border-radius:12px;overflow:hidden}
+.os-people-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:#f1f7f5}
+.os-people-head strong{color:#14463f;font-size:13.5px}
+.os-people-head span{color:#5f6c7b;font-size:12px;font-weight:700}
+.os-people ul{margin:0;padding:0;list-style:none}
+.os-people li{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid #eef1f4}
+.os-people li>i{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:#e4f1ed;color:#2b625a;font-size:13px;font-style:normal;font-weight:800}
+.os-people li.is-captain>i{background:#148075;color:#fff}
+.os-people li>div{flex:1;min-width:0}
+.os-people b{display:block;color:#26394a;font-size:13px}
+.os-people small{display:block;color:#7d8a97;font-size:11.5px;line-height:1.35;overflow-wrap:anywhere}
+.os-tag{flex:none;padding:2px 9px;border-radius:999px;background:#eef3f7;color:#5f6c7b;font-size:11px;font-style:normal;font-weight:700}
+.os-tag.is-captain{background:#148075;color:#fff}
+.os-tag.is-yes{background:#e4f1ed;color:#2b625a}
+.os-tag.is-no{background:#fdecea;color:#b23b30}

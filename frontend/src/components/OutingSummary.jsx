@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { apiRequest } from "../api/client.js";
 
 const nameOf = (person) => (person ? [person.first_name, person.last_name].filter(Boolean).join(" ") || person.username || person.employee_id || "—" : "—");
+const clock = (value) => (value ? new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 const longDate = (value) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "");
 
 /** A simple, read-only summary of one outing: what it is, which cars, who drives, who rides and from where. */
 export default function OutingSummary({ outing, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [openCar, setOpenCar] = useState(null); // car whose people are shown
+
+  // Close with Esc.
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   useEffect(() => {
     let alive = true;
@@ -56,12 +66,26 @@ export default function OutingSummary({ outing, onClose }) {
       <div className="os-grid">{facts.map(([label, value]) => <div key={label} className={label === "Not in a car" && value ? "is-warn" : label === "Destination" ? "is-wide" : ""}>
         <small>{label}</small><strong>{value}</strong></div>)}</div>
       {cars.length > 0 && <div className="os-cars-brief"><small>Cars</small>
-        <ul>{cars.map((car) => <li key={car.id}><b>🚐 {car.vehicle?.name || "Car"}</b><span>Captain {car.captain}</span><em>{car.riders.length + 1}/{car.vehicle?.seat_capacity || 5}</em></li>)}</ul>
+        <span className="os-hint">Tap a car to see who travelled in it.</span>
+        <ul>{cars.map((car) => <li key={car.id}><button type="button" className={openCar === car.id ? "is-open" : ""} onClick={() => setOpenCar((current) => current === car.id ? null : car.id)}>
+          <b>🚐 {car.vehicle?.name || "Car"}</b><span>Captain {car.captain}</span><em>{car.riders.length + 1}/{car.vehicle?.seat_capacity || 5}</em></button></li>)}</ul>
       </div>}
+      {cars.filter((car) => car.id === openCar).map((car) => <div className="os-people" key={car.id}>
+        <div className="os-people-head"><strong>🚐 {car.vehicle?.name || "Car"}{car.vehicle?.plate_number ? ` · ${car.vehicle.plate_number}` : ""}</strong>
+          <span>{car.riders.length + 1} {car.riders.length ? "people" : "person"}</span></div>
+        <ul>
+          <li className="is-captain"><i>{car.captain.slice(0, 1).toUpperCase()}</i><div><b>{car.captain}</b><small>Captain · drove the car</small></div><em className="os-tag is-captain">Captain</em></li>
+          {car.riders.map((rider) => { const who = nameOf(rider.person); const done = rider.pickup_status === "picked_up";
+            return <li key={rider.id}><i>{who.slice(0, 1).toUpperCase()}</i>
+              <div><b>{who}</b><small>{rider.pickup_address || "No pickup point"}{rider.pickup_time ? ` · ${clock(rider.pickup_time)}` : ""}</small></div>
+              {finished ? <em className={`os-tag ${done ? "is-yes" : "is-no"}`}>{done ? "Picked up" : "Not picked up"}</em> : <em className="os-tag">Passenger</em>}</li>; })}
+        </ul>
+      </div>)}
     </>;
   }
 
-  return <div className="os">
+  return createPortal(<div className="os-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="os" role="dialog" aria-modal="true" aria-label={outing.name}>
     <div className="os-head">
       <div>
         <h2>{outing.name} <span className={`admin-status admin-status-${outing.status}`}>{finished ? "Finished" : outing.status}</span></h2>
@@ -69,5 +93,6 @@ export default function OutingSummary({ outing, onClose }) {
       <button type="button" className="panel-close" onClick={onClose} aria-label="Close">×</button>
     </div>
     {body}
-  </div>;
+  </div>
+  </div>, document.body);
 }
