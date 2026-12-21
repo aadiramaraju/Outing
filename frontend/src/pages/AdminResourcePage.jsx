@@ -4,7 +4,7 @@ import { apiRequest } from "../api/client.js";
 import PickupMapPicker, { addressAt } from "../components/PickupMapPicker.jsx";
 import MultiSearchSelect from "../components/MultiSearchSelect.jsx";
 import SearchSelect from "../components/SearchSelect.jsx";
-import AdminOutingPreviewPage from "./AdminOutingPreviewPage.jsx";
+import OutingSummary from "../components/OutingSummary.jsx";
 
 const configs = {
   employees: {
@@ -589,7 +589,8 @@ export default function AdminResourcePage() {
       <button className="admin-primary-link" onClick={beginCreate}>+ Add {config.singular}</button></div>
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     {error && !formOpen && <div className="notice notice-error admin-error" role="alert">{error}</div>}
-    {viewing && <section className="admin-panel view-panel"><AdminOutingPreviewPage key={viewing} embedOutingId={viewing} onClose={() => setViewing(null)} /></section>}
+    {viewing && items.some((item) => item.id === viewing) && <section className="admin-panel view-panel">
+      <OutingSummary key={viewing} outing={items.find((item) => item.id === viewing)} onClose={() => setViewing(null)} /></section>}
     {formOpen && <section className="admin-panel admin-form-panel">
       <div className="admin-panel-head"><div><span className="eyebrow">{editing ? "UPDATE DETAILS" : "NEW RECORD"}</span><h2>{formTitle}</h2></div>
         <button className="panel-close" onClick={() => setFormOpen(false)} aria-label="Close form">×</button></div>

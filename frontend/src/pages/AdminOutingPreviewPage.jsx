@@ -12,8 +12,7 @@ const initials = (name) => name.split(" ").filter(Boolean).slice(0, 2).map((part
 const DEFAULT_SEATS = 5;
 const NEW_CAR = "new"; // car select value for "create a new car with this name"
 
-// embedOutingId: shown inside another page (Outings → View), read-only, with onClose.
-export default function AdminOutingPreviewPage({ embedOutingId = null, onClose } = {}) {
+export default function AdminOutingPreviewPage() {
   const [outings, setOutings] = useState([]);
   const [cars, setCars] = useState([]);
   const [drivers, setDrivers] = useState([]);
@@ -22,9 +21,8 @@ export default function AdminOutingPreviewPage({ embedOutingId = null, onClose }
   const [passengers, setPassengers] = useState([]);
   // Opened with "View" from Outings: ?outing=<id>&view=1 shows that outing read-only.
   const [params] = useSearchParams();
-  const embedded = embedOutingId != null;
-  const viewOnly = embedded || params.get("view") === "1";
-  const [outingId, setOutingId] = useState(embedded ? String(embedOutingId) : params.get("outing") || "");
+  const viewOnly = params.get("view") === "1";
+  const [outingId, setOutingId] = useState(params.get("outing") || "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -490,21 +488,18 @@ export default function AdminOutingPreviewPage({ embedOutingId = null, onClose }
     </article>;
   }
 
-  return <div className={embedded ? "preview-embedded" : "admin-page"}>
-    {embedded ? <div className="preview-embed-head"><div><span className="eyebrow">VIEW</span><h2>{outing?.name || "Outing"}</h2></div>
-      <button type="button" className="panel-close" onClick={onClose} aria-label="Close">×</button></div> : <>
+  return <div className="admin-page">
     {viewOnly && <Link className="preview-back" to="/admin/outings">← Back</Link>}
     <div className="admin-page-heading"><div><span className="eyebrow">{viewOnly ? "VIEW" : "OUTING SETUP"}</span><h1>{viewOnly ? (outing?.name || "Outing") : "Outing preview"}</h1><p>See every car for an outing with its captain and passengers. Edit a car to move passengers to another car or add several employees at once.</p></div>
       <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button></div>
-    </>}
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     {error && <div className="notice notice-error admin-error" role="alert">{error}</div>}
 
     <section className="admin-panel preview-picker">
-      {!embedded && <div className="field"><span>Select outing</span>
+      <div className="field"><span>Select outing</span>
         <SearchSelect value={outingId} onChange={chooseOuting} placeholder={loading ? "Loading outings…" : "Select an outing to preview"} disabled={loading && !outings.length}
           options={outings.filter((row) => !["completed", "cancelled"].includes(row.status) || String(row.id) === outingId).map((row) => ({ value: row.id, label: row.name, hint: `${row.date} · ${row.status}` }))} searchPlaceholder="Search outings…" emptyText="No outings found" />
-      </div>}
+      </div>
       {outing && <div className="preview-stats">
         <div><small>Date</small><strong>{outing.date}</strong></div>
         {(outing.departure_location || outing.destination) && <div><small>Route</small><strong>{[outing.departure_location, outing.destination].filter(Boolean).join(" → ")}</strong></div>}
