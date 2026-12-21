@@ -18,7 +18,12 @@
 .preview-card:hover{border-color:#d2e3de;box-shadow:0 8px 22px rgba(29,41,57,.06)}
 .preview-card-editing{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1),0 10px 26px rgba(29,41,57,.07)}
 .preview-card-dim{opacity:.85}
-.preview-card-head{display:flex;align-items:center;gap:12px;padding:16px 16px 12px;background:linear-gradient(180deg,#f3faf8,#fff)}
+.preview-card-head{display:flex;align-items:center;gap:12px;padding:16px;background:linear-gradient(135deg,#0f766e,#16a08e);color:#fff}
+.preview-card-head .preview-card-title h3{color:#fff}
+.preview-card-head .preview-card-title small{color:rgba(255,255,255,.85)}
+.preview-card-head .car-icon{background:rgba(255,255,255,.18);color:#fff}
+.preview-card-head .seat-pill{background:rgba(255,255,255,.2);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.preview-card-head .seat-pill-full{background:#fde2de;color:#b0493d}
 .car-icon{display:grid;place-items:center;flex:none;width:52px;height:42px;border-radius:12px;background:#e1f1ec;color:#157a6f}
 .car-photo{flex:none;width:52px;height:42px;border-radius:12px;object-fit:cover;box-shadow:0 0 0 1px rgba(0,0,0,.05)}
 .card-plate{display:inline-block;margin-right:8px;padding:0 6px;border:1.5px solid #2b3a4b;border-radius:4px;background:#fffbe6;color:#1f2d3a;font-size:10.5px;font-weight:800;letter-spacing:.04em}
@@ -28,7 +33,7 @@
 .preview-card-title small{display:flex;align-items:center;color:#6f7c89;font-size:11.5px;font-weight:600}
 .seat-pill-done{background:#e8eefc;color:#3f5aa8}
 
-.driver-row{display:flex;align-items:center;gap:12px;margin:0 14px;padding:12px 14px;border:1px solid #d5ebe5;border-radius:14px;background:#effaf7}
+.driver-row{display:flex;align-items:center;gap:12px;margin:8px 14px 0;padding:12px 14px;border:1px solid #d5ebe5;border-radius:14px;background:#effaf7}
 .driver-row>div{flex:1;min-width:0}
 .driver-row strong{display:block;color:#1f2d3a;font-size:14px}
 .driver-row small{color:#5f7f79;font-size:11.5px}
@@ -38,7 +43,18 @@
 
 .passenger-list{display:grid;align-content:start;gap:4px;margin:0;padding:12px 14px;list-style:none}
 .passenger-list li{display:flex;align-items:center;gap:12px;padding:9px 8px;border-radius:12px}
-.passenger-list li.seat-spacer{visibility:hidden}
+.passenger-list li.seat-empty{opacity:.75}
+.passenger-list li.seat-empty .avatar{border:1.5px dashed #c4ced6;background:transparent;color:#a3aeb8;font-size:16px;font-weight:600}
+.passenger-list li.seat-empty strong{color:#a3aeb8;font-size:12.5px;font-weight:600}
+.passenger-list li.seat-empty:hover{background:none}
+.pickup-line{display:flex;align-items:center;gap:4px;overflow:hidden;color:#5d6b7b;font-size:11.5px;white-space:nowrap;text-overflow:ellipsis}
+.pickup-line svg{flex:none;width:13px;height:13px;color:#16a08e}
+.seat-dots{display:flex;align-items:center;gap:5px;padding:12px 16px 4px}
+.seat-dots i{width:12px;height:12px;border:1.5px solid #c9d3da;border-radius:50%}
+.seat-dots i.dot-captain{border-color:#0f766e;background:#0f766e}
+.seat-dots i.dot-taken{border-color:#3fae9c;background:#3fae9c}
+.seat-dots i.dot-over{border-color:#d0564a;background:#d0564a}
+.seat-dots span{margin-left:auto;color:#6f7c89;font-size:11.5px;font-weight:700}
 .passenger-list li:hover{background:#f6f8fa}
 .passenger-info{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}
 .passenger-info strong{color:#26394a;font-size:13.5px;font-weight:700}
@@ -64,7 +80,7 @@
 .add-employee .ss-trigger{border-style:dashed;background:#fbfdfc}
 .add-employee .ss-placeholder{color:#137a70;font-weight:700}
 
-.preview-card-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:auto;padding:12px 14px;border-top:1px solid #eef1f4;background:#fafbfc}
+.preview-card-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:auto;padding:12px 14px;border-top:1px solid #eef1f4;background:#fafbfc}
 .edit-card-button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #cfe5df;border-radius:10px;background:#fff;color:#137a70;font-size:12.5px;font-weight:800}
 .edit-card-button svg{width:14px;height:14px}
 .edit-card-button:hover:not(:disabled){background:#f0f8f5}
@@ -102,7 +118,7 @@
 .passenger-list .icon-button{width:30px;height:30px;font-size:16px}
 .delete-card-button{border-color:#efd6d2;color:#b0493d}
 .delete-card-button:hover:not(:disabled){background:#fdf2f0}
-.preview-card-foot .edit-card-button:first-child{margin-right:auto}
+.preview-card-foot .edit-card-button{flex:1;justify-content:center}
 .preview-grid .passenger-edit .ss{flex:1;min-width:0}
 /* phones: still two cards per row, made compact; the card being edited takes the full row */
 @media(max-width:600px){
@@ -114,6 +130,12 @@
   .preview-grid>.preview-card:not(.preview-card-editing) .car-photo{width:30px;height:26px;border-radius:8px}
   .preview-grid>.preview-card:not(.preview-card-editing) .card-plate{display:none}
   .preview-grid>.preview-card:not(.preview-card-editing) .driver-row{border-radius:10px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .seat-dots{gap:3px;padding:8px 8px 2px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .seat-dots i{width:8px;height:8px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .seat-dots span{font-size:9px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .pickup-line{font-size:8.5px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .pickup-line svg{width:9px;height:9px}
+  .preview-grid>.preview-card:not(.preview-card-editing) .seat-empty strong{font-size:9.5px}
   .preview-grid>.preview-card:not(.preview-card-editing) .preview-card-title h3{font-size:11.5px}
   .preview-grid>.preview-card:not(.preview-card-editing) .preview-card-title small{font-size:8.5px}
   .preview-grid>.preview-card:not(.preview-card-editing) .seat-pill{padding:2px 6px;font-size:9px}
@@ -152,11 +174,8 @@
 .new-car-input:focus{border-color:#63afa4;box-shadow:0 0 0 3px rgba(16,127,117,.1)}
 
 /* seat bar under the car name */
-.seat-bar{height:6px;margin:0 16px 14px;border-radius:999px;background:#e9eef1;overflow:hidden}
-.seat-bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#3fae9c,#178075)}
 .preview-card:hover{border-color:#cfe1dc;box-shadow:0 10px 26px rgba(29,41,57,.07)}
 @media (max-width:600px){
-  .seat-bar{height:4px;margin:0 8px 8px}
 }
 /* car editor: change the captain */
 .driver-row-edit{align-items:flex-start}

@@ -407,7 +407,11 @@ export default function AdminOutingPreviewPage() {
           <small>{car?.plate_number && <span className="card-plate">{car.plate_number}</span>}{capacity + 1} seats · {Math.max(0, capacity - count)} free</small></div>
         <span className={`seat-pill${count > capacity ? " seat-pill-full" : count === capacity ? " seat-pill-done" : ""}`}>{count + 1} / {capacity + 1}</span>
       </header>
-      <div className="seat-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, ((count + 1) / (capacity + 1)) * 100)}%` }} /></div>
+      <div className="seat-dots" aria-label={`${count + 1} of ${capacity + 1} seats taken`}>
+        {Array.from({ length: Math.max(capacity, count) + 1 }, (_, index) =>
+          <i key={index} className={index === 0 ? "dot-captain" : index <= count ? (index > capacity ? "dot-over" : "dot-taken") : ""} />)}
+        <span>{count > capacity ? `${count - capacity} over` : `${capacity - count} free`}</span>
+      </div>
 
       {editing ? <div className="driver-row driver-row-edit">
         <span className="avatar avatar-driver">{initials(fullName(employeeById.get(Number(editor.driverId))) || driverName)}</span>
@@ -443,7 +447,10 @@ export default function AdminOutingPreviewPage() {
             <span className="avatar">{initials(name)}</span>
             <div className="passenger-info">
               <strong>{name}</strong>
-              <small>{[employee?.employee_id, passenger?.pickup_address, formatTime(passenger?.pickup_time)].filter(Boolean).join(" · ")}</small>
+              <small>{[employee?.employee_id, formatTime(passenger?.pickup_time)].filter(Boolean).join(" · ")}</small>
+              {passenger?.pickup_address && <span className="pickup-line" title={passenger.pickup_address}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17s5-4.6 5-8.6A5 5 0 0 0 5 8.4C5 12.4 10 17 10 17Z" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="10" cy="8.5" r="1.7" fill="currentColor" /></svg>
+                {passenger.pickup_address}</span>}
               {toCaptain ? <em>Becomes captain of {carName(editor.assignmentId)}</em>
                 : leaving && <em>Moving to {editor.assignmentId === target ? carById.get(Number(editor.carId))?.name || "the edited car" : goingTo}</em>}
               {editing && movingOut && <em>Moving to {goingTo}</em>}
@@ -471,10 +478,10 @@ export default function AdminOutingPreviewPage() {
               <em>{passenger ? `Moving in from ${carName(passenger.outing_vehicle)}` : "New passenger"}</em></div>
           </li>;
         })}
-        {/* Invisible rows for empty seats, built like a passenger row, so every card is exactly as tall as a full car. */}
+        {/* One slot per empty seat, so every card is as tall as a full car. */}
         {!editing && Array.from({ length: Math.max(0, capacity - rows.length - incoming.length) }, (_, index) =>
-          <li key={`spacer-${index}`} className="seat-spacer" aria-hidden="true">
-            <span className="avatar" /><div className="passenger-info"><strong>&nbsp;</strong><small>&nbsp;</small></div>
+          <li key={`spacer-${index}`} className="seat-empty" aria-hidden="true">
+            <span className="avatar">+</span><div className="passenger-info"><strong>Empty seat</strong></div>
           </li>)}
       </ul>
 
