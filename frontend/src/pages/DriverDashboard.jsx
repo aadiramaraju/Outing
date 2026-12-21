@@ -324,7 +324,9 @@ export default function DriverDashboard() {
     setWorkingPickup(passenger.pickup_id);
     setGpsError("");
     try {
-      const body = status === "waiting" ? { captain_waiting: !(passenger.pickup_status === "waiting" && passenger.captain_waiting_since) } : { status };
+      // "unpick": undo a "Picked up" tapped by mistake, so the passenger is waiting again.
+      const body = status === "unpick" ? { status: "waiting" }
+        : status === "waiting" ? { captain_waiting: !(passenger.pickup_status === "waiting" && passenger.captain_waiting_since) } : { status };
       const result = await apiRequest(`/pickups/${passenger.pickup_id}/status/`, {
         method: "PATCH",
         body: JSON.stringify(body),
@@ -478,9 +480,9 @@ export default function DriverDashboard() {
                             const selected = value === "waiting" ? !done && Boolean(passenger.captain_waiting_since) : passenger.pickup_status === value;
                             return <button key={value} type="button" role="radio" aria-checked={selected}
                               className={`seg-${value}${selected ? " is-selected" : ""}`}
-                              title={value === "waiting" ? (selected ? "Tap again if you are not at the pickup point" : `Tell ${first} you are at the pickup point, waiting`) : undefined}
+                              title={value === "waiting" ? (selected ? "Tap again if you are not at the pickup point" : `Tell ${first} you are at the pickup point, waiting`) : selected ? "Tap again to undo" : undefined}
                               disabled={workingPickup === passenger.pickup_id}
-                              onClick={() => (value === "waiting" || passenger.pickup_status !== value) && updatePickup(trip, passenger, value)}>{label}</button>; })}
+                              onClick={() => updatePickup(trip, passenger, value === "picked_up" && selected ? "unpick" : value)}>{label}</button>; })}
                         </div>
                       </div>
                     </li>;
