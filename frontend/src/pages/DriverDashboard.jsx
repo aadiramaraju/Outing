@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router";
 import { apiRequest, getStoredSession, pauseTripOnPageClose } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { directionsUrl, timeRange } from "../lib/tracking.js";
+import { directionsUrl, timeRange, toPoint } from "../lib/tracking.js";
 import { fullRouteUrl, usePickupRoute } from "../lib/route.js";
+import InAppNavigation from "../components/InAppNavigation.jsx";
 
 const GPS_INTERVAL_MS = 8000;
 // Set when the driver switches location off by hand, so a page refresh keeps it off until next sign-in.
@@ -336,6 +337,22 @@ export default function DriverDashboard() {
   // Suggested pickup order for the car whose location is on.
   const route = usePickupRoute(trips.find((trip) => trip.outing_vehicle_id === sharingTrip), sharingTrip ? driverPoint : null);
 
+  // In-app navigation: the captain stays in this app, so live location keeps being shared.
+  const [nav, setNav] = useState(null); // { tripId, startId }
+  function openNavigation(trip, startId) {
+    if (sharingTrip !== trip.outing_vehicle_id && workingTrip !== trip.outing_vehicle_id) startTrip(trip); // turn live location on
+    setNav({ tripId: trip.outing_vehicle_id, startId });
+  }
+  const navTrip = nav ? trips.find((trip) => trip.outing_vehicle_id === nav.tripId) : null;
+  const navStops = !navTrip ? [] : [
+    ...navTrip.passengers
+      .filter((passenger) => passenger.pickup_status === "waiting" && toPoint(passenger.pickup_latitude, passenger.pickup_longitude))
+      .sort((a, b) => (route?.byPickup.get(a.pickup_id)?.order ?? 999) - (route?.byPickup.get(b.pickup_id)?.order ?? 999))
+      .map((passenger) => ({ id: `p${passenger.pickup_id}`, kind: "pickup", name: passenger.name, address: passenger.pickup_address, point: toPoint(passenger.pickup_latitude, passenger.pickup_longitude), passenger })),
+    ...(toPoint(navTrip.outing.destination_latitude, navTrip.outing.destination_longitude)
+      ? [{ id: "dest", kind: "destination", name: navTrip.outing.destination || "Destination", address: navTrip.outing.destination, point: toPoint(navTrip.outing.destination_latitude, navTrip.outing.destination_longitude) }] : []),
+  ];
+
   return (
     <main className="app-shell">
       {/* No longer captain (admin moved the captain) but still riding: go to the rider screen by itself. */}
@@ -384,7 +401,7 @@ export default function DriverDashboard() {
                 </div>
                 <div className="driver-trip-grid">
                   <section className="driver-trip-main">
-                    {trip.outing.destination && <div className="destination-block"><span className="trip-route-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><small>DESTINATION</small><strong>{trip.outing.destination}</strong><a className="dest-navigate" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</a></div></div>}
+                    {trip.outing.destination && <div className="destination-block"><span className="trip-route-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><small>DESTINATION</small><strong>{trip.outing.destination}</strong>{toPoint(trip.outing.destination_latitude, trip.outing.destination_longitude) ? <button type="button" className="dest-navigate" onClick={() => openNavigation(trip, "dest")}><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</button> : <a className="dest-navigate" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Google Maps</a>}</div></div>}
                     <div className="driver-info-grid">
                       <div><small>CAR</small><strong>{trip.vehicle.name}</strong></div>
                       <div><small>PASSENGERS</small><strong>{trip.passengers.length}</strong></div>
@@ -422,9 +439,11 @@ export default function DriverDashboard() {
                           {passenger.pickup_status === "waiting" && passenger.passenger_waiting_since && <b className="wait-signal is-them">⏳ {passenger.name.split(" ")[0]} is at the pickup point, waiting for you · since {formatTime(passenger.passenger_waiting_since)}</b>}
                           {passenger.pickup_status === "waiting" && passenger.captain_waiting_since && <b className="wait-signal is-you">🚐 {passenger.name.split(" ")[0]} can see you are waiting at the pickup point · since {formatTime(passenger.captain_waiting_since)}</b>}
                           {!stop && passenger.pickup_status === "waiting" && !passenger.pickup_latitude && <b className="route-distance no-pin">No map pin · not in the order</b>}<span>{passenger.pickup_address || (passenger.pickup_latitude ? "Pinned on map" : "No pickup point set")}</span>
-                          {directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address) && passenger.pickup_status === "waiting" &&
-                            <a className="navigate-button" href={directionsUrl(passenger.pickup_latitude, passenger.pickup_longitude, passenger.pickup_address)} target="_blank" rel="noreferrer">
-                              <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</a>}</div>
+                          {passenger.pickup_status === "waiting" && (toPoint(passenger.pickup_latitude, passenger.pickup_longitude)
+                            ? <button type="button" className="navigate-button" onClick={() => openNavigation(trip, `p${passenger.pickup_id}`)}>
+                              <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</button>
+                            : directionsUrl(null, null, passenger.pickup_address) && <a className="navigate-button" href={directionsUrl(null, null, passenger.pickup_address)} target="_blank" rel="noreferrer">
+                              <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Google Maps</a>)}</div>
                         {passenger.pickup_time && <div className="pickup-time"><small>PICKUP</small><strong>{formatTime(passenger.pickup_time)}</strong></div>}
                         <div className="pickup-state">
                           <div className="pickup-segment" role="radiogroup" aria-label={`Pickup status for ${passenger.name}`}>
@@ -447,6 +466,9 @@ export default function DriverDashboard() {
               </article>;
             })}</div>}
       </section>
+    {navTrip && navStops.length > 0 && <InAppNavigation stops={navStops} startId={nav.startId} live={sharingTrip === navTrip.outing_vehicle_id}
+        onWaiting={(stop) => updatePickup(navTrip, stop.passenger, "waiting")} onPickedUp={(stop) => updatePickup(navTrip, stop.passenger, "picked_up")}
+        onClose={() => setNav(null)} />}
     </main>
   );
 }
