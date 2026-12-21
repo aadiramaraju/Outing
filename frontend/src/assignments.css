@@ -199,18 +199,6 @@
   .pr-employee{max-width:none}
   .pr-body{grid-template-columns:minmax(0,1fr);padding-left:0}
 }
-/* wide screens: one passenger per line — number, employee, pickup point + map, time, delete */
-@media (min-width:1001px){
-  .passenger-row.pr.pr-open{grid-template-columns:28px minmax(0,1fr) minmax(0,1.5fr) minmax(190px,.8fr) 40px;align-items:end;gap:12px;padding:12px 14px}
-  .pr-open .pr-done{order:6;grid-column:1/-1;justify-self:end}
-  .pr-head,.pr-body{display:contents}
-  .pr-head .pr-index{order:1}
-  .pr-head .pr-employee{order:2;max-width:none}
-  .pr-body .pr-pickup{order:3}
-  .pr-body .pr-time{order:4}
-  .pr-head .pr-remove{order:5}
-}
-
 /* car editor: clear "you are editing" banner, numbered sections, Save always in reach */
 .car-editor-banner{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:start;gap:12px;margin:-16px -16px 0;padding:16px;border-bottom:1px solid #d4ebe4;border-radius:12px 12px 0 0;background:linear-gradient(120deg,#e4f4ef,#f4fbf9)}
 .car-editor-editing{border:2px solid #63afa4;box-shadow:0 0 0 4px rgba(16,127,117,.08)}
@@ -291,3 +279,36 @@
 .at-panel>.admin-panel-head{background:linear-gradient(120deg,#f2f9f7,#fbfdfc);border-bottom:1px solid #dcebe6}
 .at-panel>.admin-panel-head .eyebrow{color:#3f8c80}
 .at-panel>.admin-panel-head h2{color:#1f3a36}
+
+/* car editor, refreshed: each passenger is a small card (employee on top, pickup + time below) */
+.car-editor-section{gap:10px}
+.car-editor-section strong{color:#1f2d3a;font-size:15px}
+.car-editor-step{width:26px;height:26px;background:linear-gradient(135deg,#16a08e,#0f766e);font-size:12.5px;box-shadow:0 3px 8px rgba(15,118,110,.25)}
+.car-editor-grid .field>span{font-size:12.5px;color:#4f5d6c}
+.passenger-block{gap:12px}
+.passenger-block-head .seat-pill{padding:5px 12px;border-radius:999px;background:#e3f5ee;color:#0f766e;font-size:12px;font-weight:800}
+.passenger-empty{padding:14px 16px;border:1px dashed #d3dde3;border-radius:12px;background:#f8fafb;color:#6f7c89;font-size:13px}
+.passenger-row.pr{position:relative;gap:14px;padding:16px 16px 16px 20px;border:1px solid #e1e9ed;border-radius:16px;background:#fff;box-shadow:0 3px 12px rgba(29,41,57,.04)}
+.passenger-row.pr::before{content:"";position:absolute;top:12px;bottom:12px;left:0;width:4px;border-radius:0 4px 4px 0;background:#3fae9c}
+.pr-open{border-color:#bfe0d6!important;box-shadow:0 6px 20px rgba(15,118,110,.08)!important}
+.pr-head{grid-template-columns:34px minmax(0,1fr) 42px;align-items:end;gap:12px}
+.pr-index{width:34px;height:34px;margin-bottom:4px;border-radius:11px;background:linear-gradient(135deg,#16a08e,#0f766e);color:#fff;font-size:14px;box-shadow:0 3px 8px rgba(15,118,110,.22)}
+.pr-employee{max-width:none}
+.pr .field>span{min-height:18px;color:#4f5d6c;font-size:12.5px;font-weight:700}
+.pr .field>span b{color:#d05e51}
+.pr-body{grid-template-columns:minmax(0,1.7fr) minmax(210px,1fr);gap:12px;padding:14px 0 0 46px;border-top:1px dashed #e3e9ec}
+.pr-pickup-line input,.pr-time input{min-height:44px;border-radius:11px;font-size:13.5px}
+.pr-map{min-height:44px;border-radius:11px;font-size:13px}
+.pr .pr-remove{width:42px;height:44px;border:1px solid #f0d6d2;border-radius:11px;background:#fff;color:#b0493d}
+.pr .pr-remove:hover{background:#fdf2f0}
+.pr .pr-remove svg{width:18px;height:18px}
+.pr-open .pr-done{justify-self:end}
+.add-passenger{justify-self:stretch;min-height:46px;padding:0 16px;border:1.5px dashed #9fd3c2;border-radius:14px;background:#f3faf8;color:#0f766e;font-size:13.5px;font-weight:800;cursor:pointer}
+.add-passenger:hover:not(:disabled){background:#e6f4ef}
+.add-passenger:disabled{border-color:#dde3e7;background:#f6f8f9}
+@media (max-width:700px){
+  .pr-head{grid-template-columns:28px minmax(0,1fr) 42px;gap:10px}
+  .pr-index{width:28px;height:28px;margin-bottom:8px;border-radius:9px;font-size:12px}
+  .pr-body{grid-template-columns:minmax(0,1fr);padding-left:0}
+  .passenger-row.pr{padding:14px 12px 14px 16px}
+}
