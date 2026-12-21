@@ -4,6 +4,7 @@ import { apiRequest } from "../api/client.js";
 import PickupMapPicker, { addressAt } from "../components/PickupMapPicker.jsx";
 import MultiSearchSelect from "../components/MultiSearchSelect.jsx";
 import SearchSelect from "../components/SearchSelect.jsx";
+import AdminOutingPreviewPage from "./AdminOutingPreviewPage.jsx";
 
 const configs = {
   employees: {
@@ -368,6 +369,8 @@ export default function AdminResourcePage() {
   // "Finished trips" is the outings page showing only completed outings.
   const finishedOnly = routeResource === "finished-trips";
   const resource = finishedOnly ? "outings" : routeResource;
+  const [viewing, setViewing] = useState(null); // outing shown read-only on this page (View)
+  useEffect(() => { setViewing(null); }, [routeResource]);
   const config = configs[resource];
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -590,6 +593,7 @@ export default function AdminResourcePage() {
       <button className="admin-primary-link" onClick={beginCreate}>+ Add {config.singular}</button></div>}
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     {error && !formOpen && <div className="notice notice-error admin-error" role="alert">{error}</div>}
+    {viewing && <section className="admin-panel view-panel"><AdminOutingPreviewPage key={viewing} embedOutingId={viewing} onClose={() => setViewing(null)} /></section>}
     {formOpen && !finishedOnly && <section className="admin-panel admin-form-panel">
       <div className="admin-panel-head"><div><span className="eyebrow">{editing ? "UPDATE DETAILS" : "NEW RECORD"}</span><h2>{formTitle}</h2></div>
         <button className="panel-close" onClick={() => setFormOpen(false)} aria-label="Close form">×</button></div>
@@ -620,8 +624,8 @@ export default function AdminResourcePage() {
       const table = (rows, done) => <div className="admin-table-wrap"><table className="admin-table">
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
         <tbody>{rows.map((item) => <tr key={item.id}>{config.columns.map((column) => <td key={column.key} className={["name", "registration_number", "employee_id"].includes(column.key) ? "table-primary" : ""}>{displayValue(item, column)}</td>)}
-          <td><div className="table-actions">{resource === "outings" && <Link className="table-view" to={`/admin/outing-preview?outing=${item.id}&view=1`} title="View cars, captains and passengers">
-            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>View</Link>}
+          <td><div className="table-actions">{resource === "outings" && <button type="button" className="table-view" onClick={() => { setViewing(item.id); window.scrollTo({ top: 0, behavior: "smooth" }); }} title="View cars, captains and passengers">
+            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>View</button>}
             {done ? <span className="table-locked">Finished · no edits</span> : resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</div></td>
         </tr>)}</tbody>
       </table></div>;

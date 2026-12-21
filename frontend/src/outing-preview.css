@@ -162,3 +162,7 @@
 .driver-row.is-swapping small{color:#9a6a12}
 .preview-back{display:inline-block;margin-bottom:8px;color:#0c6f66;font-size:13px;font-weight:700;text-decoration:none}
 .preview-back:hover{text-decoration:underline}
+/* Preview shown inside Outings → View */
+.view-panel{padding:16px}
+.preview-embedded .preview-embed-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.preview-embedded .preview-embed-head h2{margin:2px 0 0}
