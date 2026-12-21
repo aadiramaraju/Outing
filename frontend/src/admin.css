@@ -266,3 +266,29 @@
 }
 .seats-field select{width:100%;min-height:42px;padding:0 10px;border:1px solid #dce2e8;border-radius:8px;background:#fff;color:#26394a;font:inherit;font-size:14px}
 .seats-note{color:#8a96a3;font-size:11.5px}
+/* Phones: Employees as a compact list, tap a person to open */
+.emp-list{display:none}
+@media(max-width:700px){
+  .emp-list{display:block;padding:12px;background:#f6f8fa}
+  .emp-search{width:100%;min-height:42px;margin-bottom:10px;padding:0 12px;border:1px solid #dce2e8;border-radius:10px;background:#fff;font:inherit;font-size:14px}
+  .emp-list ul{margin:0;padding:0;list-style:none;border:1px solid #e6ebef;border-radius:14px;background:#fff;overflow:hidden}
+  .emp-list li+li{border-top:1px solid #eef1f4}
+  .emp-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 14px;border:0;background:#fff;font:inherit;text-align:left;cursor:pointer}
+  .emp-list li.is-open .emp-row{background:#f1f9f7}
+  .emp-avatar{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:50%;background:#e4f1ed;color:#2b625a;font-size:15px;font-style:normal;font-weight:800}
+  .emp-list li.is-inactive .emp-avatar{background:#eef1f4;color:#9aa5b0}
+  .emp-main{flex:1;min-width:0}
+  .emp-main b{display:block;overflow:hidden;color:#1f2d3a;font-size:14.5px;text-overflow:ellipsis;white-space:nowrap}
+  .emp-main small{display:block;overflow:hidden;color:#7d8a97;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+  .emp-list li.is-inactive .emp-main b{color:#9aa5b0}
+  .emp-admin{flex:none;padding:2px 7px;border-radius:999px;background:#eef0fb;color:#4b4fb3;font-size:10.5px;font-style:normal;font-weight:800}
+  .emp-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#18a957}
+  .emp-dot.is-off{background:#d0675d}
+  .emp-chevron{flex:none;color:#9aa5b0;font-size:12px}
+  .emp-details{padding:4px 14px 14px 64px;background:#f1f9f7}
+  .emp-details dl{display:grid;gap:6px;margin:0}
+  .emp-details dl div{display:flex;gap:10px}
+  .emp-details dt{flex:0 0 86px;color:#7d8a97;font-size:12px;font-weight:700}
+  .emp-details dd{margin:0;color:#26394a;font-size:13px;overflow-wrap:anywhere}
+  .emp-empty{margin:12px 4px 0;color:#8a96a3;font-size:13px}
+}

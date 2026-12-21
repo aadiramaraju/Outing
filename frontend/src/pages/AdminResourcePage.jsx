@@ -381,6 +381,8 @@ export default function AdminResourcePage() {
   const [viewing, setViewing] = useState(null); // outing shown read-only on this page (View)
   useEffect(() => { setViewing(null); }, [resource]);
   const closeView = useCallback(() => setViewing(null), []);
+  const [openRow, setOpenRow] = useState(null); // phones, Employees: the person opened in the list
+  const [listQuery, setListQuery] = useState("");
   const config = configs[resource];
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -651,7 +653,35 @@ export default function AdminResourcePage() {
         {resource === "vehicles" && <dl className="rc-facts"><div><dt>💺 Seats</dt><dd>{displayValue(item, { key: "seat_capacity", type: "seats" })}</dd></div></dl>}
         <div className="table-actions rc-actions">{actions(item, done)}</div>
       </li>)}</ul>;
-      const table = (rows, done) => <>{cardsOn && cards(rows, done)}<div className={`admin-table-wrap${cardsOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
+      // Phones, Employees: one line per person; tap to open details and buttons.
+      const peopleList = (rows) => {
+        const text = listQuery.trim().toLowerCase();
+        const shown = text ? rows.filter((item) => [item.name, item.employee_id, item.department, item.email].join(" ").toLowerCase().includes(text)) : rows;
+        return <div className="emp-list">
+          <input className="emp-search" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder={`Search ${rows.length} employees by name, ID or department`} />
+          <ul>{shown.map((item) => { const open = openRow === item.id; return <li key={item.id} className={`${open ? "is-open" : ""}${item.is_active === false ? " is-inactive" : ""}`}>
+            <button type="button" className="emp-row" aria-expanded={open} onClick={() => setOpenRow(open ? null : item.id)}>
+              <i className="emp-avatar">{(item.name || "?").slice(0, 1).toUpperCase()}</i>
+              <span className="emp-main"><b>{item.name || "—"}</b><small>{[item.employee_id, item.department].filter(Boolean).join(" · ")}</small></span>
+              {item.is_admin && <em className="emp-admin">Admin</em>}
+              <span className={`emp-dot${item.is_active === false ? " is-off" : ""}`} title={item.is_active === false ? "Inactive" : "Active"} />
+              <span className="emp-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
+            </button>
+            {open && <div className="emp-details">
+              <dl>
+                <div><dt>Email</dt><dd>{item.email || "—"}</dd></div>
+                <div><dt>Department</dt><dd>{item.department || "—"}</dd></div>
+                <div><dt>Admin</dt><dd>{item.is_admin ? "Yes" : "No"}</dd></div>
+                <div><dt>Status</dt><dd>{displayValue(item, { key: "is_active", type: "active" })}</dd></div>
+              </dl>
+              <div className="table-actions rc-actions">{actions(item, false)}</div>
+            </div>}
+          </li>; })}</ul>
+          {!shown.length && <p className="emp-empty">No one matches “{listQuery}”.</p>}
+        </div>;
+      };
+      const listOn = resource === "employees";
+      const table = (rows, done) => <>{cardsOn && cards(rows, done)}{listOn && peopleList(rows)}<div className={`admin-table-wrap${cardsOn || listOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
         {/* Outings: the same fixed columns in both lists; long text wraps. */}
         {resource === "outings" && <colgroup><col className="oc-name" /><col className="oc-date" /><col className="oc-dest" /><col className="oc-coming" /><col className="oc-status" /><col className="oc-actions" /></colgroup>}
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
