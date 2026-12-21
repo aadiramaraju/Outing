@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { apiRequest } from "../api/client.js";
 
-const blankStats = { employees: 0, vehicles: 0, upcoming: 0, finished: 0, captains: 0, sharing: 0 };
+const blankStats = { employees: 0, vehicles: 0, upcoming: 0, finished: 0 };
 
 const ICONS = {
   people: <path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8 1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM2.5 19c.4-3 2.7-5 5.5-5s5.1 2 5.5 5M14 14.3c.6-.2 1.3-.3 2-.3 2.4 0 4.3 1.7 4.6 4.6" />,
@@ -47,19 +47,15 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([apiRequest("/employees/"), apiRequest("/vehicles/"), apiRequest("/outings/"), apiRequest("/tracking/latest/"), apiRequest("/assignments/vehicle/")])
-      .then(([employees, vehicles, outingsResult, tracking, cars]) => {
+    Promise.all([apiRequest("/employees/"), apiRequest("/vehicles/"), apiRequest("/outings/"), apiRequest("/assignments/vehicle/")])
+      .then(([employees, vehicles, outingsResult, cars]) => {
         if (!mounted) return;
         const open = outingsResult.filter(isOpen);
-        const openIds = new Set(open.map((outing) => outing.id));
         setStats({
           employees: employees.filter((item) => item.is_active).length,
           vehicles: vehicles.filter((item) => item.is_active).length,
           upcoming: open.length,
           finished: outingsResult.filter((item) => item.status === "completed").length,
-          // Captains: people set as captain of a car on an outing that hasn't finished.
-          captains: new Set(cars.filter((car) => openIds.has(car.outing)).map((car) => car.driver)).size,
-          sharing: tracking.filter((item) => item.status === "active" && item.location).length,
         });
         const byOuting = new Map();
         cars.forEach((car) => byOuting.set(car.outing, (byOuting.get(car.outing) || 0) + 1));
@@ -80,8 +76,6 @@ export default function AdminDashboard() {
     ["Cars", stats.vehicles, "car", "blue", "/admin/vehicles"],
     ["Upcoming outings", stats.upcoming, "calendar", "orange", "/admin/outings"],
     ["Finished trips", stats.finished, "flag", "purple", "/admin/outings"],
-    ["Captains", stats.captains, "wheel", "teal", "/admin/assignments"],
-    ["Sharing location", stats.sharing, "pin", "live", "/admin/live-map"],
   ];
 
   return <div className="admin-page ov-page">
@@ -90,7 +84,7 @@ export default function AdminDashboard() {
         <span className="ov-today">{today}</span>
         <h1>{greeting()}, admin</h1>
         <p>{loading ? "Loading the latest picture…" : upcoming.length
-          ? `${upcoming.length} outing${upcoming.length === 1 ? "" : "s"} coming up${stats.sharing ? ` · ${stats.sharing} car${stats.sharing === 1 ? "" : "s"} live right now` : ""}.`
+          ? `${upcoming.length} outing${upcoming.length === 1 ? "" : "s"} coming up.`
           : "No outings planned yet. Create one to get started."}</p>
       </div>
       <div className="ov-hero-actions">
@@ -104,7 +98,6 @@ export default function AdminDashboard() {
     <div className="ov-tiles">{tiles.map(([label, value, icon, tone, to]) => <Link className={`ov-tile tone-${tone}`} to={to} key={label}>
       <span className="ov-tile-icon"><Icon name={icon} /></span>
       <span className="ov-tile-text"><strong>{loading ? "—" : value}</strong><small>{label}</small></span>
-      {tone === "live" && stats.sharing > 0 && <i className="live-dot" />}
     </Link>)}</div>
 
     <div className="ov-columns">

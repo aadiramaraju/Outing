@@ -281,7 +281,7 @@
 .seats-note{color:#8a96a3;font-size:11.5px}
 
 /* Overview */
-.ov-page{display:grid;gap:18px}
+.ov-page{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .ov-hero{position:relative;overflow:hidden;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:28px 30px;border-radius:22px;background:linear-gradient(135deg,#0c6b63 0%,#14998a 60%,#2bb39a 100%);color:#fff;box-shadow:0 14px 34px rgba(15,118,110,.22)}
 .ov-hero::after{content:"";position:absolute;right:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none}
 .ov-hero-text{position:relative;z-index:1}
@@ -297,17 +297,16 @@
 .ov-btn-primary:hover{background:#0c645d}
 .ov-btn-outline{border:1.5px solid #cfe5df;background:#fff;color:#0f766e}
 .ov-btn-outline:hover{background:#effaf7}
-.ov-tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.ov-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .ov-tile{--c:#0f766e;--bg:#e3f5ee;position:relative;display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #e6ecef;border-radius:18px;background:#fff;color:inherit;text-decoration:none;box-shadow:0 4px 14px rgba(29,41,57,.04);transition:transform .15s,box-shadow .15s}
 .ov-tile:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(29,41,57,.09)}
 .ov-tile-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--bg);color:var(--c)}
 .ov-tile-text strong{display:block;color:#1f2d3a;font-family:Manrope,sans-serif;font-size:28px;line-height:1}
 .ov-tile-text small{display:block;margin-top:5px;color:#6f7c89;font-size:12.5px;font-weight:700}
-.ov-tile .live-dot{position:absolute;top:16px;right:16px}
 .tone-green{--c:#1d7a5a;--bg:#dff3ea}.tone-blue{--c:#3756a3;--bg:#e4ecfb}.tone-orange{--c:#b4661a;--bg:#fdeedd}
 .tone-purple{--c:#6a48a8;--bg:#eee6fa}.tone-teal{--c:#0f766e;--bg:#dcf2ee}.tone-live{--c:#1a7f4b;--bg:#dcf5e6}
 .ov-columns{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
-.ov-card{padding:20px;border:1px solid #e6ecef;border-radius:20px;background:#fff;box-shadow:0 4px 14px rgba(29,41,57,.04)}
+.ov-card{min-width:0;padding:20px;border:1px solid #e6ecef;border-radius:20px;background:#fff;box-shadow:0 4px 14px rgba(29,41,57,.04)}
 .ov-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .ov-card-head h2{margin:0;color:#1f2d3a;font-family:Manrope,sans-serif;font-size:18px}
 .ov-card-head h3{margin:0;color:#6f7c89;font-size:13px;letter-spacing:.03em}
@@ -330,8 +329,9 @@
 .ov-next-facts small{overflow:hidden;color:#7b8894;font-size:12px;white-space:nowrap;text-overflow:ellipsis}
 .ov-next-actions{display:flex;flex-wrap:wrap;gap:10px}
 .ov-next-actions .ov-btn{flex:1}
-.ov-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.ov-list a{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid #edf1f3;border-radius:14px;color:inherit;text-decoration:none;transition:background .15s,border-color .15s}
+.ov-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0;padding:0;list-style:none}
+.ov-list li{min-width:0}
+.ov-list a{display:flex;min-width:0;align-items:center;gap:12px;padding:10px;border:1px solid #edf1f3;border-radius:14px;color:inherit;text-decoration:none;transition:background .15s,border-color .15s}
 .ov-list a:hover{border-color:#cfe5df;background:#f5fbf9}
 .ov-mini-date{display:flex;flex:none;flex-direction:column;align-items:center;justify-content:center;width:46px;height:48px;border-radius:12px;background:#e6f4f0;color:#0f766e;font-size:10.5px;font-weight:800;text-transform:uppercase}
 .ov-mini-date b{font-size:18px;line-height:1.05}
@@ -351,7 +351,7 @@
 .ov-shortcuts strong{color:#1f2d3a;font-size:14px}
 .ov-shortcuts small{color:#7b8894;font-size:12px}
 @media(max-width:1100px){
-  .ov-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ov-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ov-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:850px){
@@ -368,7 +368,6 @@
   .ov-tile-icon{width:38px;height:38px;border-radius:11px}
   .ov-tile-text strong{font-size:22px}
   .ov-tile-text small{margin-top:3px;font-size:11px}
-  .ov-tile .live-dot{top:10px;right:10px}
   .ov-card{padding:16px;border-radius:16px}
   .ov-next-text strong{font-size:18px}
   .ov-datebox{width:58px;height:62px}
