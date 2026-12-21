@@ -618,16 +618,33 @@ export default function AdminResourcePage() {
       const isFinished = (item) => resource === "outings" && item.status === "completed";
       const current = items.filter((item) => !isFinished(item));
       const finished = items.filter(isFinished);
-      const table = (rows, done) => <div className="admin-table-wrap"><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
+      const actions = (item, done) => <>{done && <button type="button" className="table-view" onClick={() => setViewing(item.id)} title="View cars, captains and passengers">
+            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>View</button>}
+            {!done && resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</>;
+      // Phones: Cars and Outings show as cards instead of a table (laptops keep the table).
+      const cardsOn = resource === "vehicles" || resource === "outings";
+      const cards = (rows, done) => <ul className="resource-cards">{rows.map((item) => <li key={item.id} className="resource-card">
+        <div className="rc-head">
+          {resource === "vehicles" && (item.photo ? <img className="rc-photo" src={item.photo} alt="" /> : <span className="rc-photo is-empty">🚗</span>)}
+          <div className="rc-title"><strong>{item.name || "—"}</strong>
+            <small>{resource === "vehicles" ? (item.plate_number || "No car number") : item.date}</small></div>
+          {resource === "vehicles" ? displayValue(item, { key: "is_active", type: "active" }) : displayValue(item, { key: "status", type: "status" })}
+        </div>
+        {resource === "outings" && <dl className="rc-facts">
+          <div><dt>Destination</dt><dd>{item.destination || "—"}</dd></div>
+          <div><dt>Coming</dt><dd>{(item.attendees || []).length || "—"}</dd></div>
+        </dl>}
+        {resource === "vehicles" && <dl className="rc-facts"><div><dt>Seats</dt><dd>{item.seat_capacity || 5}</dd></div></dl>}
+        <div className="table-actions rc-actions">{actions(item, done)}</div>
+      </li>)}</ul>;
+      const table = (rows, done) => <>{cardsOn && cards(rows, done)}<div className={`admin-table-wrap${cardsOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
         {/* Outings: the same fixed columns in both lists; long text wraps. */}
         {resource === "outings" && <colgroup><col className="oc-name" /><col className="oc-date" /><col className="oc-dest" /><col className="oc-coming" /><col className="oc-status" /><col className="oc-actions" /></colgroup>}
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
         <tbody>{rows.map((item) => <tr key={item.id}>{config.columns.map((column) => <td key={column.key} className={["name", "registration_number", "employee_id"].includes(column.key) ? "table-primary" : ""}>{displayValue(item, column)}</td>)}
-          <td><div className="table-actions">{done && <button type="button" className="table-view" onClick={() => setViewing(item.id)} title="View cars, captains and passengers">
-            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>View</button>}
-            {!done && resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</div></td>
+          <td><div className="table-actions">{actions(item, done)}</div></td>
         </tr>)}</tbody>
-      </table></div>;
+      </table></div></>;
       return <>
         <section className="admin-panel resource-table-panel"><div className="admin-panel-head"><div><span className="eyebrow">{current.length} RECORDS</span><h2>{resource === "outings" ? "Upcoming outings" : `${config.title} list`}</h2></div>
           <button className="refresh-button" onClick={loadItems} disabled={loading}>↻ Refresh</button></div>

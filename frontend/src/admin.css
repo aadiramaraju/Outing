@@ -233,3 +233,21 @@
 .os-car-list>li>button>i{color:#7d8a97;font-style:normal}
 .os-people{margin:0;padding:0;list-style:none}
 .os-none{color:#8a96a3;font-size:12.5px}
+/* Phones: Cars and Outings as cards (laptops keep the table) */
+.resource-cards{display:none}
+@media(max-width:700px){
+  .admin-table-wrap.has-cards{display:none}
+  .resource-cards{display:flex;flex-direction:column;gap:10px;margin:0;padding:12px;list-style:none}
+  .resource-card{padding:12px 14px;border:1px solid #e3e8ec;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(25,40,55,.05)}
+  .rc-head{display:flex;align-items:center;gap:12px}
+  .rc-photo{flex:none;width:56px;height:42px;border-radius:9px;object-fit:cover;background:#eef3f7}
+  .rc-photo.is-empty{display:grid;place-items:center;font-size:22px}
+  .rc-title{flex:1;min-width:0}
+  .rc-title strong{display:block;overflow:hidden;color:#1f2d3a;font-size:15px;text-overflow:ellipsis;white-space:nowrap}
+  .rc-title small{color:#7d8a97;font-size:12px;font-weight:600}
+  .rc-facts{display:grid;gap:6px;margin:10px 0 0;padding:10px 0 0;border-top:1px solid #eef1f4}
+  .rc-facts div{display:flex;gap:10px}
+  .rc-facts dt{flex:0 0 84px;color:#8a96a3;font-size:12px;font-weight:700}
+  .rc-facts dd{margin:0;color:#334254;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+  .rc-actions{flex-wrap:wrap;justify-content:flex-end;margin-top:10px}
+}
