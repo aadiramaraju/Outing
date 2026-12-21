@@ -34,3 +34,11 @@
 .ss-option .ss-checkbox svg{width:13px;height:13px;color:#fff}
 .ss-multi-foot{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;border-top:1px solid #eef1f4;color:#7d8996;font-size:10.5px}
 .ss-multi-foot button{padding:5px 12px;border:0;border-radius:7px;background:#107f75;color:#fff;font-size:10.5px;font-weight:700}
+
+/* the list scrolls on its own with a finger, without dragging the page */
+.ss-options{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+/* phones: the open list sits in the page under the box, so it is never cut off and the page scrolls to it */
+@media(max-width:700px){
+  .ss-open .ss-menu{position:relative;top:auto;margin-top:6px}
+  .ss-options{max-height:min(300px,50vh)}
+}

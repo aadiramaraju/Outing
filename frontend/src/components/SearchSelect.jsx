@@ -41,7 +41,8 @@ export default function SearchSelect({
     requestAnimationFrame(() => {
       // Near the bottom of the screen, scroll so the whole list (opening downward) is visible.
       rootRef.current?.querySelector(".ss-menu")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      searchRef.current?.focus({ preventScroll: true });
+      // On phones don't pop the keyboard up over the list; tap the search box to type.
+      if (!window.matchMedia("(pointer: coarse)").matches) searchRef.current?.focus({ preventScroll: true });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
