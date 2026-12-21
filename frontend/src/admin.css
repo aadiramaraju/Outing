@@ -193,32 +193,21 @@
 .outings-table .oc-actions{width:18%}
 .outings-table td{white-space:normal;overflow-wrap:anywhere;vertical-align:middle;line-height:1.4}
 .outings-table .table-actions{flex-wrap:wrap}
-/* Outings → View: trip summary as one table */
-.os-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #eef1f4}
+/* Outings → View: brief trip overview */
+.os-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .os-head h2{display:flex;align-items:center;gap:10px;margin:0;color:#1f2d3a;font-size:20px}
 .os-head h2 .admin-status{font-size:11px}
-.os-head p{display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0 0;color:#5f6c7b;font-size:13px}
-.os-sentence{margin:14px 0;color:#4a5866;font-size:13.5px;line-height:1.6}
-.os-sentence b{color:#1f2d3a}
-.os-warn{color:#9a6a12;font-weight:700}
-.os-table-wrap{overflow-x:auto;border:1px solid #e6ebef;border-radius:10px}
-.os-table{width:100%;min-width:640px;border-collapse:collapse;table-layout:fixed;font-size:13px}
-.os-c-no{width:44px}.os-c-name{width:26%}.os-c-pickup{width:auto}.os-c-time{width:100px}.os-c-state{width:110px}
-.os-table th{padding:9px 12px;background:#f7f9fa;color:#7d8a97;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-align:left;text-transform:uppercase}
-.os-table td{padding:9px 12px;border-top:1px solid #eef1f4;color:#334254;vertical-align:top;overflow-wrap:anywhere;line-height:1.4}
-.os-table td b{font-weight:700}
-.os-table td small{display:block;color:#8a96a3;font-size:11px}
-.os-car-row td{padding:10px 12px;background:#f1f7f5;border-top:1px solid #dce9e5}
-.os-car-name{color:#14463f;font-size:13.5px;font-weight:800}
-.os-plate{margin-left:10px;padding:1px 7px;border:1px solid #c9dcd6;border-radius:5px;color:#4a5866;font-size:11px;font-weight:700}
-.os-seats{float:right;color:#5f6c7b;font-size:12px;font-weight:700}
-.os-captain-row td{background:#fbfdfc}
-.os-no{color:#8a96a3;text-align:center}
-.os-dim{color:#9aa5b0 !important}
-.os-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef3f7;color:#5f6c7b;font-size:11px;font-weight:700}
-.os-tag.is-captain{background:#148075;color:#fff}
-.os-tag.is-yes{background:#e4f1ed;color:#2b625a}
-.os-tag.is-no{background:#fdecea;color:#b23b30}
-.os-left{margin:12px 0 0;color:#5f4a1a;font-size:12.5px;line-height:1.6}
-.os-muted{color:#8a96a3;font-size:12.5px}
-.os-error{color:#b23b30;font-size:12.5px}
+.os-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.os-grid div{display:flex;flex-direction:column;gap:4px;padding:11px 13px;border:1px solid #e6ebef;border-radius:10px;background:#fbfcfd}
+.os-grid .is-wide{grid-column:span 2}
+.os-grid small,.os-cars-brief>small{color:#8a96a3;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.os-grid strong{color:#1f2d3a;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.os-grid .is-warn{border-color:#f0dcae;background:#fffaf0}.os-grid .is-warn strong{color:#9a6a12}
+.os-cars-brief{margin-top:14px}
+.os-cars-brief ul{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0;padding:0;list-style:none}
+.os-cars-brief li{display:flex;align-items:center;gap:10px;padding:7px 12px;border:1px solid #dce6e3;border-radius:999px;background:#f6faf9;font-size:12.5px}
+.os-cars-brief b{color:#26394a}
+.os-cars-brief span{color:#5f6c7b}
+.os-cars-brief em{padding:1px 8px;border-radius:999px;background:#e4f1ed;color:#2b625a;font-size:11px;font-style:normal;font-weight:800}
+.os-muted{margin-top:12px;color:#8a96a3;font-size:12.5px}
+.os-error{margin-top:12px;color:#b23b30;font-size:12.5px}
