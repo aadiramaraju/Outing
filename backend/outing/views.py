@@ -133,7 +133,7 @@ class MyOutingView(APIView):
                     "status": outing.status,
                 },
                 "vehicle": {
-                    "id": assignment.vehicle_id, "name": assignment.vehicle.name,
+                    "id": assignment.vehicle_id, "name": assignment.vehicle.name, "plate_number": assignment.vehicle.plate_number,
                 },
                 "driver": {
                     "name": assignment.driver.user.get_full_name() or assignment.driver.user.username,

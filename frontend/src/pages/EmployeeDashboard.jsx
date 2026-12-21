@@ -23,6 +23,13 @@ function timeLabel(value) {
   return value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
 
+// "2026-12-31" → "Thu, 31 Dec 2026"
+function niceDate(value) {
+  if (!value) return "";
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
 // My place in the driver's planned pickup order, for the arrival estimate.
 function routeOf(trip) {
   const mine = trip.my_pickup;
@@ -194,43 +201,62 @@ export default function EmployeeDashboard() {
         </ol> : <p className="captain-pickups-empty">No passengers in your car yet.</p>}
       </section>)}
       {loading ? <section className="empty-panel"><span className="spinner spinner-dark" /><p>Loading your outing…</p></section> : trips.length ? <div className="employee-trip-list">
-        {trips.map((trip) => <article className="employee-trip-card" key={trip.outing.id}>
-          <div className="employee-trip-head"><div><span className="eyebrow">{trip.outing.date}{trip.outing.departure_time ? ` · DEPARTURE ${new Date(trip.outing.departure_time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</span>
-            <h2>{trip.outing.name}</h2>{trip.outing.destination && <p>{trip.outing.destination} <a className="dest-navigate" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer"><svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>Navigate</a></p>}</div>
-            <div className="employee-trip-status">
-              {trip.trip_status === "active"
-                ? <Link className="map-shortcut is-live" to={mapPath}><i className="live-dot" />Track your captain <span className="map-shortcut-arrow"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span></Link>
-                : null}</div>
-          </div>
-          <div className="employee-trip-columns">
-            <section className="employee-pickup-card"><div className="employee-section-title pickup-ready-title"><h3>Be ready at your stop</h3></div>
-              {trip.my_pickup?.pickup_status === "waiting" && trip.my_pickup.captain_waiting_since && <div className="wait-banner is-captain" role="status">
-                <span aria-hidden="true">🚐</span><div><strong>{trip.driver.name} is at your pickup point, waiting for you</strong><small>Since {shortTime(trip.my_pickup.captain_waiting_since)} · {trip.vehicle.name}</small></div></div>}
+        {trips.map((trip) => {
+          const pickup = trip.my_pickup;
+          const paused = isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now);
+          const captainFirst = trip.driver.name.split(" ")[0];
+          const people = [{ name: trip.driver.name, tag: "Captain", captain: true },
+            ...trip.passengers.map((row) => ({ name: row.name, tag: row.is_self ? "You" : "", self: row.is_self }))];
+          return <article className="trip-ticket" key={trip.outing.id}>
+          <header className="tt-hero">
+            <span className="tt-date">{niceDate(trip.outing.date)}{trip.outing.departure_time ? ` · leaves ${clockTime(trip.outing.departure_time)}` : ""}</span>
+            <h2>{trip.outing.name}</h2>
+            {trip.outing.destination && <p className="tt-dest">
+              <span>{trip.outing.destination}</span>
+              <a className="tt-nav" href={directionsUrl(trip.outing.destination_latitude, trip.outing.destination_longitude, trip.outing.destination)} target="_blank" rel="noreferrer">
+                <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M3 9.5 17 3l-6.5 14-1.8-5.7L3 9.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>Navigate</a></p>}
+            {trip.trip_status === "active" && <Link className="tt-live" to={mapPath}><i className="live-dot" />Track your captain →</Link>}
+          </header>
 
-              <div className="employee-section-title pickup-location-row"><span className="employee-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span><div><span className="eyebrow">YOUR PICKUP</span>{trip.my_pickup ? <address>{trip.my_pickup.pickup_address || "Pickup point not set yet"}</address> : <p className="pickup-missing">Your pickup location hasn’t been added yet. Please check with your outing admin.</p>}</div></div>
-              {trip.trip_status === "active" && trip.my_pickup?.pickup_status === "waiting" && !isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) &&
-                <ArrivalEstimate carPoint={toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude)} pickupPoint={toPoint(trip.my_pickup.pickup_latitude, trip.my_pickup.pickup_longitude)} route={routeOf(trip)} />}
-              {trip.my_pickup && <div className={`employee-pickup-footer${trip.my_pickup.pickup_time ? "" : " no-time"}`}>{trip.my_pickup.pickup_time && <div><small>PICKUP TIME</small><strong>{timeLabel(trip.my_pickup.pickup_time)}</strong></div>}
-                  {trip.my_pickup.pickup_status === "waiting"
-                    ? <button type="button" className={`wait-pill${trip.my_pickup.passenger_waiting_since ? " is-on" : ""}`}
-                        onClick={() => toggleWaiting(trip)} disabled={waitBusy === trip.my_pickup.pickup_id}
-                        title={trip.my_pickup.passenger_waiting_since ? "Tap to undo" : `Tap when you are at the pickup point to tell ${trip.driver.name.split(" ")[0]}`}>
-                        {trip.my_pickup.passenger_waiting_since
-                          ? `⏳ Waiting for captain · ${trip.driver.name.split(" ")[0]} knows · since ${shortTime(trip.my_pickup.passenger_waiting_since)}`
-                          : "Waiting for captain · tap when you're here"}</button>
-                    : <span className={`admin-status pickup-${trip.my_pickup.pickup_status}`}>{trip.my_pickup.pickup_status.replaceAll("_", " ")}</span>}</div>}
-            </section>
-            <section className="employee-trip-details"><div className="employee-section-title"><span className="employee-section-icon vehicle-section-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 16v-4.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.7" r="1" fill="currentColor" /><circle cx="16" cy="13.7" r="1" fill="currentColor" /></svg></span><div><span className="eyebrow">YOUR RIDE</span><h3>{trip.vehicle.name}</h3></div></div>
+          {pickup?.pickup_status === "waiting" && pickup.captain_waiting_since && <div className="wait-banner is-captain tt-banner" role="status">
+            <span aria-hidden="true">🚐</span><div><strong>{trip.driver.name} is at your pickup point, waiting for you</strong><small>Since {shortTime(pickup.captain_waiting_since)} · {trip.vehicle.name}</small></div></div>}
 
-            </section>
+          <div className="tt-rows">
+            <div className="tt-row">
+              <span className="tt-icon tt-icon-pin"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span>
+              <div className="tt-text"><small>Your pickup point</small>
+                {pickup ? <strong>{pickup.pickup_address || "Pickup point not set yet"}</strong> : <strong className="tt-missing">Not added yet. Please check with your outing admin.</strong>}</div>
+              {pickup?.pickup_time && <div className="tt-time"><small>Time</small><strong>{clockTime(pickup.pickup_time)}</strong></div>}
+            </div>
+            {trip.trip_status === "active" && pickup?.pickup_status === "waiting" && !paused &&
+              <ArrivalEstimate carPoint={toPoint(trip.latest_location?.latitude, trip.latest_location?.longitude)} pickupPoint={toPoint(pickup.pickup_latitude, pickup.pickup_longitude)} route={routeOf(trip)} />}
+            <div className="tt-row">
+              <span className="tt-icon tt-icon-car"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 16v-4.5l1.7-4.2A2 2 0 0 1 8.6 6h6.8a2 2 0 0 1 1.9 1.3l1.7 4.2V16M5 16h14M5 16v2m14-2v2M4 11.5h16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="8" cy="13.7" r="1" fill="currentColor" /><circle cx="16" cy="13.7" r="1" fill="currentColor" /></svg></span>
+              <div className="tt-text"><small>Your car</small><strong>{trip.vehicle.name}{trip.vehicle.plate_number && <span className="tt-plate">{trip.vehicle.plate_number}</span>}</strong>
+                <span className="tt-sub">Captain: {trip.driver.name}</span></div>
+              {trip.driver.phone && <a className="tt-call" href={`tel:${trip.driver.phone}`} aria-label={`Call ${trip.driver.name}`}>
+                <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M6.6 3.5 8.4 7 6.9 8.4a9 9 0 0 0 4.7 4.7L13 11.6l3.5 1.8-.5 2.6c-.2.6-.7 1-1.3 1A12.5 12.5 0 0 1 3 5.3c0-.6.4-1.1 1-1.3l2.6-.5Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>Call</a>}
+            </div>
           </div>
-          <section className="fellow-passengers"><div className="employee-section-title"><span className="eyebrow">TRAVELLING WITH YOU</span><span className="passenger-count">{trip.passengers.length + 1}</span></div>
-            <div className="fellow-list"><span className="fellow-chip fellow-driver"><i>{trip.driver.name?.slice(0, 1).toUpperCase()}</i>{trip.driver.name}<b>CAPTAIN</b></span>{trip.passengers.map((passenger, index) => <span className={`fellow-chip${passenger.is_self ? " fellow-self" : ""}`} key={`${passenger.name}-${index}`}>
-              <i style={passenger.is_self ? undefined : pastel(passenger.name)}>{passenger.name?.slice(0, 1).toUpperCase()}</i>{passenger.name}{passenger.is_self && <b>YOU</b>}</span>)}</div>
+
+          {pickup && <div className="tt-action">{pickup.pickup_status === "waiting"
+            ? <button type="button" className={`tt-wait${pickup.passenger_waiting_since ? " is-on" : ""}`}
+                onClick={() => toggleWaiting(trip)} disabled={waitBusy === pickup.pickup_id}>
+                {pickup.passenger_waiting_since
+                  ? <><b>⏳ You're waiting · {captainFirst} knows</b><small>Since {shortTime(pickup.passenger_waiting_since)} · tap to undo</small></>
+                  : <><b>I'm at my pickup point</b><small>Tap to tell {captainFirst} you're waiting</small></>}</button>
+            : <span className={`tt-status admin-status pickup-${pickup.pickup_status}`}>{pickup.pickup_status.replaceAll("_", " ")}</span>}</div>}
+
+          <section className="tt-people"><h3>Travelling together <span>{people.length}</span></h3>
+            <ul>{people.map((person, index) => <li key={`${person.name}-${index}`} className={person.captain ? "is-captain" : person.self ? "is-self" : ""}>
+              <i style={person.captain || person.self ? undefined : pastel(person.name)}>{person.name?.slice(0, 1).toUpperCase()}</i>
+              <span>{person.name}</span>{person.tag && <b>{person.tag}</b>}</li>)}</ul>
           </section>
-          {trip.trip_status === "active" && <div className={`employee-live-footer${isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) && trip.latest_location ? " is-paused" : ""}`}><span className={trip.trip_status === "active" ? "live-dot" : ""} />
-            {trip.trip_status === "active" ? (!trip.latest_location ? "Your captain is live. Waiting for the first location…" : isPaused(trip.trip_status, trip.latest_location, trip.receivedAt, now) ? `Captain's location paused · last update ${clockTime(trip.latest_location.recorded_at)}. Waiting for the captain…` : `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}`) : ""}</div>}
-        </article>)}
+
+          {trip.trip_status === "active" && <div className={`employee-live-footer${paused && trip.latest_location ? " is-paused" : ""}`}><span className="live-dot" />
+            {!trip.latest_location ? "Your captain is live. Waiting for the first location…" : paused ? `Captain's location paused · last update ${clockTime(trip.latest_location.recorded_at)}. Waiting for the captain…` : `Live · location updated ${timeLabel(trip.latest_location.recorded_at)}`}</div>}
+        </article>;
+        })}
       </div> : captainOf.length ? null : <section className="empty-panel"><div className="empty-icon">↗︎</div><span className="eyebrow">NO TRIP ASSIGNED</span>
         <h2>Your outing details will appear here.</h2><p>When your admin assigns you to an outing, you’ll find your pickup and ride details here.</p></section>}
     </section>
