@@ -632,7 +632,7 @@ export default function AdminResourcePage() {
       const finished = items.filter(isFinished);
       const actions = (item, done) => <>{done && <button type="button" className="table-view" onClick={() => setViewing(item.id)} title="View cars, captains and passengers">
             <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>View</button>}
-            {!done && resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</>;
+            {!done && resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{((resource === "outings" && !done) || (resource !== "outings" && item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</>;
       // Phones: Cars and Outings show as cards instead of a table (laptops keep the table).
       const cardsOn = resource === "vehicles" || resource === "outings";
       const cards = (rows, done) => <ul className="resource-cards">{rows.map((item) => <li key={item.id}

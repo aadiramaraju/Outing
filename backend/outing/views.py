@@ -214,6 +214,8 @@ class OutingViewSet(AdminModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         outing = self.get_object()
+        if outing.status == Outing.Status.COMPLETED:
+            return Response({"detail": "A finished trip can't be deleted."}, status=status.HTTP_400_BAD_REQUEST)
         outing.is_deleted = True
         outing.save(update_fields=["is_deleted", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
