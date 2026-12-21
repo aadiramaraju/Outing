@@ -623,7 +623,7 @@ export default function AdminResourcePage() {
         {resource === "outings" && <colgroup><col className="oc-name" /><col className="oc-date" /><col className="oc-dest" /><col className="oc-coming" /><col className="oc-status" /><col className="oc-actions" /></colgroup>}
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
         <tbody>{rows.map((item) => <tr key={item.id}>{config.columns.map((column) => <td key={column.key} className={["name", "registration_number", "employee_id"].includes(column.key) ? "table-primary" : ""}>{displayValue(item, column)}</td>)}
-          <td><div className="table-actions">{resource === "outings" && <button type="button" className="table-view" onClick={() => setViewing(item.id)} title="View cars, captains and passengers">
+          <td><div className="table-actions">{done && <button type="button" className="table-view" onClick={() => setViewing(item.id)} title="View cars, captains and passengers">
             <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>View</button>}
             {!done && resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</div></td>
         </tr>)}</tbody>
