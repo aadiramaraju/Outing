@@ -365,12 +365,9 @@ function displayValue(item, column) {
 }
 
 export default function AdminResourcePage() {
-  const { resource: routeResource } = useParams();
-  // "Finished trips" is the outings page showing only completed outings.
-  const finishedOnly = routeResource === "finished-trips";
-  const resource = finishedOnly ? "outings" : routeResource;
+  const { resource } = useParams();
   const [viewing, setViewing] = useState(null); // outing shown read-only on this page (View)
-  useEffect(() => { setViewing(null); }, [routeResource]);
+  useEffect(() => { setViewing(null); }, [resource]);
   const config = configs[resource];
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -588,13 +585,12 @@ export default function AdminResourcePage() {
   if (!config) return <div className="admin-page"><Link to="/admin">Return to admin dashboard</Link></div>;
 
   return <div className="admin-page">
-    {finishedOnly ? <div className="admin-page-heading"><div><span className="eyebrow">HISTORY</span><h1>Finished trips</h1><p>Outings complete by themselves the day after their date. They can't be edited.</p></div></div>
-      : <div className="admin-page-heading"><div><span className="eyebrow">DIRECTORY</span><h1>{config.title}</h1><p>Manage your company {config.title.toLowerCase()} and their details.</p></div>
-      <button className="admin-primary-link" onClick={beginCreate}>+ Add {config.singular}</button></div>}
+    <div className="admin-page-heading"><div><span className="eyebrow">DIRECTORY</span><h1>{config.title}</h1><p>Manage your company {config.title.toLowerCase()} and their details.</p></div>
+      <button className="admin-primary-link" onClick={beginCreate}>+ Add {config.singular}</button></div>
     {notice && <div className="notice notice-success admin-notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
     {error && !formOpen && <div className="notice notice-error admin-error" role="alert">{error}</div>}
     {viewing && <section className="admin-panel view-panel"><AdminOutingPreviewPage key={viewing} embedOutingId={viewing} onClose={() => setViewing(null)} /></section>}
-    {formOpen && !finishedOnly && <section className="admin-panel admin-form-panel">
+    {formOpen && <section className="admin-panel admin-form-panel">
       <div className="admin-panel-head"><div><span className="eyebrow">{editing ? "UPDATE DETAILS" : "NEW RECORD"}</span><h2>{formTitle}</h2></div>
         <button className="panel-close" onClick={() => setFormOpen(false)} aria-label="Close form">×</button></div>
       <form className="resource-form" onSubmit={save}>
@@ -629,10 +625,6 @@ export default function AdminResourcePage() {
             {done ? <span className="table-locked">Finished · no edits</span> : resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{(resource === "outings" || (item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</div></td>
         </tr>)}</tbody>
       </table></div>;
-      if (finishedOnly) return <section className="admin-panel resource-table-panel"><div className="admin-panel-head"><div><span className="eyebrow">{finished.length} COMPLETED</span><h2>Finished trips</h2></div>
-        <button className="refresh-button" onClick={loadItems} disabled={loading}>↻ Refresh</button></div>
-        {loading ? <div className="admin-table-empty">Loading finished trips…</div> : finished.length ? table(finished, true) : <div className="admin-table-empty"><span>No finished trips yet.</span></div>}
-      </section>;
       return <>
         <section className="admin-panel resource-table-panel"><div className="admin-panel-head"><div><span className="eyebrow">{current.length} RECORDS</span><h2>{resource === "outings" ? "Upcoming outings" : `${config.title} list`}</h2></div>
           <button className="refresh-button" onClick={loadItems} disabled={loading}>↻ Refresh</button></div>

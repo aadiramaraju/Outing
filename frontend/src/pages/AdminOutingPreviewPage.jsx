@@ -493,7 +493,7 @@ export default function AdminOutingPreviewPage({ embedOutingId = null, onClose }
   return <div className={embedded ? "preview-embedded" : "admin-page"}>
     {embedded ? <div className="preview-embed-head"><div><span className="eyebrow">VIEW</span><h2>{outing?.name || "Outing"}</h2></div>
       <button type="button" className="panel-close" onClick={onClose} aria-label="Close">×</button></div> : <>
-    {viewOnly && <Link className="preview-back" to={outing && outing.status === "completed" ? "/admin/finished-trips" : "/admin/outings"}>← Back</Link>}
+    {viewOnly && <Link className="preview-back" to="/admin/outings">← Back</Link>}
     <div className="admin-page-heading"><div><span className="eyebrow">{viewOnly ? "VIEW" : "OUTING SETUP"}</span><h1>{viewOnly ? (outing?.name || "Outing") : "Outing preview"}</h1><p>See every car for an outing with its captain and passengers. Edit a car to move passengers to another car or add several employees at once.</p></div>
       <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button></div>
     </>}
