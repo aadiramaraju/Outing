@@ -677,8 +677,31 @@ export default function AdminResourcePage() {
           {!shown.length && <p className="emp-empty">No match for “{listQuery}”.</p>}
         </div>;
       };
-      const listOn = ["employees", "vehicles", "outings"].includes(resource);
-      const table = (rows, done) => <>{listOn && compactList(rows, done)}<div className={`admin-table-wrap${listOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
+      // Phones, Cars and Outings: styled cards showing only the top line; tap to open the rest.
+      const cards = (rows, done) => <ul className="resource-cards">{rows.map((item) => { const view = rowView(item); const open = openRow === item.id;
+        return <li key={item.id} className={`resource-card rc-${resource === "vehicles" ? (item.is_active === false ? "inactive" : "active") : item.status}${open ? " is-open" : ""}`}>
+          <button type="button" className="rc-head" aria-expanded={open} onClick={() => setOpenRow(open ? null : item.id)}>
+            {resource === "vehicles" ? (item.photo ? <img className="rc-photo" src={item.photo} alt="" /> : <span className="rc-photo is-empty">🚗</span>)
+              : <span className="rc-photo rc-date">{view.avatar}</span>}
+            <span className="rc-title"><strong>{item.name || "—"}</strong>
+              <small>{resource === "vehicles" ? (item.plate_number ? <span className="rc-plate">{item.plate_number}</span> : "No car number") : `📅 ${shortDate(item.date)}`}</small></span>
+            {resource === "vehicles" ? displayValue(item, { key: "is_active", type: "active" }) : displayValue(item, { key: "status", type: "status" })}
+            <span className="rc-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
+          </button>
+          {open && <>
+            <dl className="rc-facts">{resource === "outings" ? <>
+              <div><dt>📍 Destination</dt><dd>{item.destination || "—"}</dd></div>
+              <div><dt>👥 Coming</dt><dd>{(item.attendees || []).length ? `${item.attendees.length} people` : "—"}</dd></div>
+            </> : <>
+              <div><dt>🔢 Car number</dt><dd>{item.plate_number || "—"}</dd></div>
+              <div><dt>💺 Seats</dt><dd>{displayValue(item, { key: "seat_capacity", type: "seats" })}</dd></div>
+            </>}</dl>
+            <div className="table-actions rc-actions">{actions(item, done)}</div>
+          </>}
+        </li>; })}</ul>;
+      const cardsOn = resource === "vehicles" || resource === "outings";
+      const listOn = resource === "employees";
+      const table = (rows, done) => <>{cardsOn && cards(rows, done)}{listOn && compactList(rows, done)}<div className={`admin-table-wrap${listOn || cardsOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
         {/* Outings: the same fixed columns in both lists; long text wraps. */}
         {resource === "outings" && <colgroup><col className="oc-name" /><col className="oc-date" /><col className="oc-dest" /><col className="oc-coming" /><col className="oc-status" /><col className="oc-actions" /></colgroup>}
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
