@@ -241,9 +241,17 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
     }
   }
 
-  function confirm() {
+  async function confirm() {
     if (!point) return;
-    onPick({ latitude: round6(point[0]), longitude: round6(point[1]), address: address.trim() });
+    let label = address.trim();
+    if (!label) {
+      // The place-name lookup hadn't finished (or failed): look it up now, else use the coordinates.
+      setBusy(true);
+      try { label = (await addressAt(point)) || ""; } catch { /* use the coordinates */ }
+      setBusy(false);
+      if (!label) label = `${round6(point[0])}, ${round6(point[1])}`;
+    }
+    onPick({ latitude: round6(point[0]), longitude: round6(point[1]), address: label });
   }
 
   // Rendered on <body> so it sits above everything and outside the page's own form.
@@ -281,7 +289,7 @@ export default function PickupMapPicker({ initial, title = "Pick the pickup poin
       <footer className="picker-foot">
         {start && <button type="button" className="picker-remove" onClick={() => onPick(null)}>Remove pin</button>}
         <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
-        <button type="button" className="admin-primary-link" onClick={confirm} disabled={!point}>Use this point</button>
+        <button type="button" className="admin-primary-link" onClick={confirm} disabled={!point || busy}>{busy ? "Finding address…" : "Use this point"}</button>
       </footer>
     </div>
   </div>, document.body);
