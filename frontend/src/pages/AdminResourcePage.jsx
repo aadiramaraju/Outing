@@ -379,7 +379,7 @@ function displayValue(item, column) {
 export default function AdminResourcePage() {
   const { resource } = useParams();
   const [viewing, setViewing] = useState(null); // outing shown read-only on this page (View)
-  useEffect(() => { setViewing(null); }, [resource]);
+  useEffect(() => { setViewing(null); setOpenRow(null); setListQuery(""); }, [resource]);
   const closeView = useCallback(() => setViewing(null), []);
   const [openRow, setOpenRow] = useState(null); // phones, Employees: the person opened in the list
   const [listQuery, setListQuery] = useState("");
@@ -635,53 +635,50 @@ export default function AdminResourcePage() {
       const actions = (item, done) => <>{done && <button type="button" className="table-view" onClick={() => setViewing(item.id)} title="View cars, captains and passengers">
             <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>View</button>}
             {!done && resource !== "outings" && <button onClick={() => beginEdit(item)}>Edit</button>}{((resource === "outings" && !done) || (resource !== "outings" && item.is_active !== false && item.status !== "cancelled" && item.status !== "completed")) && <button className="deactivate-action" onClick={() => deactivate(item)}>{config.action}</button>}</>;
-      // Phones: Cars and Outings show as cards instead of a table (laptops keep the table).
-      const cardsOn = resource === "vehicles" || resource === "outings";
-      const cards = (rows, done) => <ul className="resource-cards">{rows.map((item) => <li key={item.id}
-        className={`resource-card rc-${resource === "vehicles" ? (item.is_active === false ? "inactive" : "active") : item.status}`}>
-        <div className="rc-head">
-          {resource === "vehicles" && (item.photo ? <img className="rc-photo" src={item.photo} alt="" /> : <span className="rc-photo is-empty">🚗</span>)}
-          <div className="rc-title"><strong>{item.name || "—"}</strong>
-            <small>{resource === "vehicles" ? (item.plate_number ? <span className="rc-plate">{item.plate_number}</span> : "No car number")
-              : `📅 ${item.date ? new Date(`${item.date}T00:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "—"}`}</small></div>
-          {resource === "vehicles" ? displayValue(item, { key: "is_active", type: "active" }) : displayValue(item, { key: "status", type: "status" })}
-        </div>
-        {resource === "outings" && <dl className="rc-facts">
-          <div><dt>📍 Destination</dt><dd>{item.destination || "—"}</dd></div>
-          <div><dt>👥 Coming</dt><dd>{(item.attendees || []).length ? `${item.attendees.length} people` : "—"}</dd></div>
-        </dl>}
-        {resource === "vehicles" && <dl className="rc-facts"><div><dt>💺 Seats</dt><dd>{displayValue(item, { key: "seat_capacity", type: "seats" })}</dd></div></dl>}
-        <div className="table-actions rc-actions">{actions(item, done)}</div>
-      </li>)}</ul>;
-      // Phones, Employees: one line per person; tap to open details and buttons.
-      const peopleList = (rows) => {
+      // Phones: Employees, Cars and Outings as a compact list; tap a row to open its details and buttons (laptops keep the table).
+      const shortDate = (value) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "—");
+      const rowView = (item) => {
+        if (resource === "vehicles") return {
+          avatar: item.photo ? <img src={item.photo} alt="" /> : "🚗", title: item.name, sub: [item.plate_number, `${item.seat_capacity || 5} seats`].filter(Boolean).join(" · "),
+          off: item.is_active === false, search: [item.name, item.plate_number],
+          details: [["Car number", item.plate_number || "—"], ["Seats", displayValue(item, { key: "seat_capacity", type: "seats" })], ["Status", displayValue(item, { key: "is_active", type: "active" })]],
+        };
+        if (resource === "outings") return {
+          avatar: item.date ? <span className="emp-day"><b>{new Date(`${item.date}T00:00:00`).getDate()}</b>{new Date(`${item.date}T00:00:00`).toLocaleDateString([], { month: "short" })}</span> : "📅",
+          title: item.name, sub: shortDate(item.date), tag: displayValue(item, { key: "status", type: "status" }), search: [item.name, item.destination, item.date],
+          details: [["Date", shortDate(item.date)], ["Destination", item.destination || "—"], ["Coming", (item.attendees || []).length ? `${item.attendees.length} people` : "—"], ["Status", displayValue(item, { key: "status", type: "status" })]],
+        };
+        return {
+          avatar: (item.name || "?").slice(0, 1).toUpperCase(), title: item.name, sub: [item.employee_id, item.department].filter(Boolean).join(" · "),
+          admin: item.is_admin, off: item.is_active === false, search: [item.name, item.employee_id, item.department, item.email],
+          details: [["Email", item.email || "—"], ["Department", item.department || "—"], ["Admin", item.is_admin ? "Yes" : "No"], ["Status", displayValue(item, { key: "is_active", type: "active" })]],
+        };
+      };
+      const compactList = (rows, done) => {
         const text = listQuery.trim().toLowerCase();
-        const shown = text ? rows.filter((item) => [item.name, item.employee_id, item.department, item.email].join(" ").toLowerCase().includes(text)) : rows;
+        const views = rows.map((item) => ({ item, view: rowView(item) }));
+        const shown = text ? views.filter(({ view }) => view.search.join(" ").toLowerCase().includes(text)) : views;
         return <div className="emp-list">
-          <input className="emp-search" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder={`Search ${rows.length} employees by name, ID or department`} />
-          <ul>{shown.map((item) => { const open = openRow === item.id; return <li key={item.id} className={`${open ? "is-open" : ""}${item.is_active === false ? " is-inactive" : ""}`}>
+          {!done && rows.length > 6 && <input className="emp-search" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder={`Search ${rows.length} ${config.title.toLowerCase()}`} />}
+          <ul>{shown.map(({ item, view }) => { const open = openRow === item.id; return <li key={item.id} className={`${open ? "is-open" : ""}${view.off ? " is-inactive" : ""}`}>
             <button type="button" className="emp-row" aria-expanded={open} onClick={() => setOpenRow(open ? null : item.id)}>
-              <i className="emp-avatar">{(item.name || "?").slice(0, 1).toUpperCase()}</i>
-              <span className="emp-main"><b>{item.name || "—"}</b><small>{[item.employee_id, item.department].filter(Boolean).join(" · ")}</small></span>
-              {item.is_admin && <em className="emp-admin">Admin</em>}
-              <span className={`emp-dot${item.is_active === false ? " is-off" : ""}`} title={item.is_active === false ? "Inactive" : "Active"} />
+              <i className={`emp-avatar${resource === "vehicles" ? " is-car" : ""}`}>{view.avatar}</i>
+              <span className="emp-main"><b>{view.title || "—"}</b><small>{view.sub}</small></span>
+              {view.admin && <em className="emp-admin">Admin</em>}
+              {view.tag}
+              {view.off !== undefined && <span className={`emp-dot${view.off ? " is-off" : ""}`} title={view.off ? "Inactive" : "Active"} />}
               <span className="emp-chevron" aria-hidden="true">{open ? "▴" : "▾"}</span>
             </button>
             {open && <div className="emp-details">
-              <dl>
-                <div><dt>Email</dt><dd>{item.email || "—"}</dd></div>
-                <div><dt>Department</dt><dd>{item.department || "—"}</dd></div>
-                <div><dt>Admin</dt><dd>{item.is_admin ? "Yes" : "No"}</dd></div>
-                <div><dt>Status</dt><dd>{displayValue(item, { key: "is_active", type: "active" })}</dd></div>
-              </dl>
-              <div className="table-actions rc-actions">{actions(item, false)}</div>
+              <dl>{view.details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+              <div className="table-actions rc-actions">{actions(item, done)}</div>
             </div>}
           </li>; })}</ul>
-          {!shown.length && <p className="emp-empty">No one matches “{listQuery}”.</p>}
+          {!shown.length && <p className="emp-empty">No match for “{listQuery}”.</p>}
         </div>;
       };
-      const listOn = resource === "employees";
-      const table = (rows, done) => <>{cardsOn && cards(rows, done)}{listOn && peopleList(rows)}<div className={`admin-table-wrap${cardsOn || listOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
+      const listOn = ["employees", "vehicles", "outings"].includes(resource);
+      const table = (rows, done) => <>{listOn && compactList(rows, done)}<div className={`admin-table-wrap${listOn ? " has-cards" : ""}`}><table className={`admin-table${resource === "outings" ? " outings-table" : ""}`}>
         {/* Outings: the same fixed columns in both lists; long text wraps. */}
         {resource === "outings" && <colgroup><col className="oc-name" /><col className="oc-date" /><col className="oc-dest" /><col className="oc-coming" /><col className="oc-status" /><col className="oc-actions" /></colgroup>}
         <thead><tr>{config.columns.map((column) => <th key={column.key}>{column.label}</th>)}<th>ACTIONS</th></tr></thead>
