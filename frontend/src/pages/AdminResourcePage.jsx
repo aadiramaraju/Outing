@@ -703,7 +703,7 @@ export default function AdminResourcePage() {
             : <div className="admin-table-empty"><span>No {resource === "outings" ? "upcoming outings" : `${config.title.toLowerCase()} found`}.</span><button onClick={beginCreate}>Add {resource === "outings" ? "an" : "the first"} {config.singular}</button></div>}
         </section>
         {!loading && finished.length > 0 && <section className="admin-panel resource-table-panel finished-panel"><div className="admin-panel-head"><div><span className="eyebrow">{finished.length} COMPLETED</span><h2>Finished trips</h2>
-          <p className="finished-note">Outings complete by themselves the day after their date. They no longer appear in Assignments or Outing preview.</p></div></div>
+          <p className="finished-note">Outings complete by themselves the day after their date. They no longer appear in Assign or Outing preview.</p></div></div>
           {table(finished, true)}
         </section>}
       </>;

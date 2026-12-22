@@ -423,7 +423,7 @@ export default function AdminAssignmentsPage() {
   }
 
   return <div className="admin-page">
-    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Assignments</h1><p>Assign cars, captains and passengers with their pickup points for each outing.</p></div>
+    <div className="admin-page-heading"><div><span className="eyebrow">OUTING SETUP</span><h1>Assign</h1><p>Assign cars, captains and passengers with their pickup points for each outing.</p></div>
       <div className="heading-actions">
         <button className="refresh-button" onClick={loadData} disabled={loading}>↻ Refresh</button>
         {!panelOpen && tableOuting && <button className="admin-primary-link" onClick={() => openPanel()} disabled={loading}>+ Assign car</button>}
