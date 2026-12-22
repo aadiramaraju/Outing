@@ -59,6 +59,12 @@ async function refreshAccessToken() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh: session.refresh }),
       });
+      if (response.status === 401) {
+        // Signed out on the server (logout elsewhere, or all sessions ended): back to the sign-in page.
+        clearStoredSession();
+        window.location.assign("/login");
+        throw new Error("Your session has ended. Please sign in again.");
+      }
       const tokens = await readResponse(response);
       const nextSession = { ...session, ...tokens };
       storeSession(nextSession);
