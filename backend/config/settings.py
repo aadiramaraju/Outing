@@ -99,8 +99,8 @@ REST_FRAMEWORK = {
 }
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    # Signed out automatically 3 hours after signing in: the refresh token is not renewed, so it expires on time.
-    "REFRESH_TOKEN_LIFETIME": timedelta(hours=3),
+    # Signed out automatically 1 day after signing in: the refresh token is not renewed, so it expires on time.
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "ROTATE_REFRESH_TOKENS": False,
 }
 redis_url = os.environ.get("CHANNEL_REDIS_URL")
